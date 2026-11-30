@@ -112,7 +112,7 @@ flowchart LR
 | B1 | History medians (`base` alone) | — | Yared |
 | B2 | Gradient-boosted trees (HistGradientBoosting, L1 loss) | feature vector | Yared |
 | **M1** | **Per-train LSTM**: LSTM over `sd8…sd1` + MLP over the other features | one train | **Alefew** |
-| **M2a** | **Line-wide BiLSTM**: every train on the line at *p*, ordered along the route; predicts all of a train's later stops in one pass | whole line | **Alefew** |
+| **M2a** | **Line-wide BiLSTM**: every train on the line at *p*, ordered along the route (the line tables); the output at the row's own train joins the M1 inputs, and each row is predicted on its own | whole line | **Alefew** |
 | M2b | **Line-wide transformer** (~3 layers, 4 heads, d=64, ~100 K params): same input and output as M2a, only the network differs | whole line | Yared |
 
 The deep models must use the course techniques: **Adam, dropout, batch norm, Xavier initialization**. Pretrain on history rows, fine-tune on training-week rows, and early-stop on the validation week.
@@ -144,7 +144,16 @@ countdown/
   baselines.py                 ✅ B2 (B1 is built into score.py)
   score.py                     ✅ the scorer
   notebooks/data_tour.ipynb    ✅ head() of every dataset above, with readable times
-  notebooks/                   ⏳ Colab: m1_lstm.ipynb, m2a_bilstm.ipynb, m2b_transformer.ipynb
+  notebooks/m1_lstm.ipynb      ✅ M1 per-train LSTM, 5 seeds averaged (Colab or local). `M1_USE_STOP=1` adds the target stop (M1_stop); `M1_PREDICT=test` writes test-week predictions
+  notebooks/m1_lstm_executed.ipynb, m1_stop_lstm_executed.ipynb
+                               ✅ the same notebook run from the frozen weights, with outputs (M1 and M1_stop)
+  notebooks/m2a_bilstm.ipynb   ✅ M2a line-wide BiLSTM on the line tables: code, training logs, validation scores, line ablation.
+                                  `m2a_bilstm.py` is the same code as a script (`--seed`, `--predict val|test`)
+  notebooks/m1_transformer.ipynb
+                               ✅ per-train causal transformer over one train's later stops (extra comparison, not line-wide).
+                                  `m2_seq.py` is the same code as a script; `m2_blend.py` averages its seeds and blends them with M1
+  notebooks/export_preds.py    ✅ writes each model's predictions as `trip, p, stop_id_b, pred` → `preds/<split>/<MODEL>.parquet` for `score.py`
+  notebooks/                   ⏳ m2b_transformer.ipynb
   board/                       ⏳ live board (FastAPI + phone web app)
 ```
 

@@ -13,3 +13,6 @@ proposal.docx
 *.out
 *.synctex.gz
 countdown/results/
+*.fls
+*.fdb_latexmk
+.DS_Store
