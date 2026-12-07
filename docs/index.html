@@ -1681,7 +1681,9 @@ function toggleFull() {
 if (!document.documentElement.requestFullscreen) $('#full').hidden = true;
 $('#full').onclick = toggleFull;
 function applyTheme(t) { if (t) root.setAttribute('data-theme', t); else root.removeAttribute('data-theme'); readTokens(); kick(); }
-try { const t = localStorage.getItem('deck-theme'); if (t) applyTheme(t); } catch (_) {}
+let savedTheme = null;
+try { savedTheme = localStorage.getItem('deck-theme'); } catch (_) {}
+applyTheme(savedTheme || 'light');   // light by default; the Theme button switches and is remembered
 $('#theme').onclick = () => {
   const dark = root.getAttribute('data-theme') ? root.getAttribute('data-theme') === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   const t = dark ? 'light' : 'dark'; applyTheme(t);
