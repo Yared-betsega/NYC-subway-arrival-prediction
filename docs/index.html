@@ -1,0 +1,1701 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Countdown Clock Challenge: predicting NYC subway arrivals better than the MTA countdown clocks. Deep Learning final project, Group 8.">
+<title>Countdown Clock Challenge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=Doto:wght@900&display=swap">
+<style>
+/* Layout: a 1600×900 slide stage scaled to fill the screen (phones fall back to scrolling slides).
+   Palette: Fordham maroon (primary, our models and highlights), slate (secondary, the MTA), warm greys. */
+:root {
+  --bg: #f8f7f6;
+  --surface: #ffffff;
+  --ink: #1f1b1d;
+  --muted: #5e585b;
+  --faint: #9b9497;
+  --line: #e3dfe0;
+  --grid: #eeeaeb;
+  --primary: #860038;
+  --primary-2: #b4567c;
+  --primary-3: #d9a5ba;
+  --primary-soft: #f6e8ee;
+  --on-primary: #ffffff;
+  --secondary: #3d5a80;
+  --secondary-2: #8aa0bf;
+  --secondary-soft: #e6ecf4;
+  --g1: #8e898c;
+  --g2: #c4bfc2;
+  --g3: #5f5a5d;
+  /* the platform sign stays dark in both themes */
+  --panel: #141113;
+  --panel-line: #2c2629;
+  --panel-ink: #f1e8da;
+  --panel-dim: #91877b;
+  --panel-ours: #f3a2c0;
+  --f-head: "IBM Plex Sans Condensed", "Arial Narrow", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --f-dot: "Doto", "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151214; --surface: #1f1b1e; --ink: #f2eef0; --muted: #b4acb0; --faint: #7d7579; --line: #383236; --grid: #2a2528;
+    --primary: #e06c96; --primary-2: #b8577c; --primary-3: #7a3a54; --primary-soft: #3a1f2b; --on-primary: #1a0f14;
+    --secondary: #86a3cc; --secondary-2: #5a7194; --secondary-soft: #222c3a;
+    --g1: #8c8589; --g2: #5c5659; --g3: #b0a9ad;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151214; --surface: #1f1b1e; --ink: #f2eef0; --muted: #b4acb0; --faint: #7d7579; --line: #383236; --grid: #2a2528;
+  --primary: #e06c96; --primary-2: #b8577c; --primary-3: #7a3a54; --primary-soft: #3a1f2b; --on-primary: #1a0f14;
+  --secondary: #86a3cc; --secondary-2: #5a7194; --secondary-soft: #222c3a;
+  --g1: #8c8589; --g2: #5c5659; --g3: #b0a9ad;
+  color-scheme: dark;
+}
+
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); display: grid; grid-template-rows: 1fr auto; overflow: hidden; }
+h1, h2, h3 { font-family: var(--f-head); margin: 0; line-height: 1.08; text-wrap: balance; font-weight: 700; }
+p { margin: 0; }
+button { font: inherit; color: inherit; }
+code, .mono { font-family: var(--f-mono); font-size: .9em; }
+:focus-visible { outline: 3px solid var(--secondary); outline-offset: 2px; border-radius: 4px; }
+
+/* ---------- stage ---------- */
+.viewport { position: relative; min-height: 0; overflow: hidden; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.stage { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform: translate(-50%, -50%) scale(var(--k, 1)); font-size: 24px; line-height: 1.45; }
+.slide {
+  position: absolute; inset: 0; padding: 60px 88px 48px; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 26px;
+  visibility: hidden; opacity: 0; transition: opacity .4s ease, visibility 0s linear .4s;
+}
+.slide.on { visibility: visible; opacity: 1; transition: opacity .4s ease; }
+.slide > * { min-width: 0; }
+
+/* phone / portrait: slides scroll as normal pages */
+body.flow .viewport { overflow-y: auto; }
+body.flow .stage { position: static; width: auto; height: auto; transform: none; font-size: 16px; }
+body.flow .slide { position: relative; display: none; padding: 24px 0 32px; gap: 18px; }
+body.flow .slide.on { display: flex; }
+body.flow .g2, body.flow .g3, body.flow .g21, body.flow .g12 { grid-template-columns: 1fr !important; }
+body.flow h1 { font-size: 40px !important; }
+body.flow .title-top { grid-template-columns: 1fr !important; }
+body.flow .lead { font-size: 19px !important; }
+body.flow h2 { font-size: 30px; }
+body.flow .wide { overflow-x: auto; }
+body.flow .wide > canvas, body.flow .wide > svg { min-width: 680px; }
+
+/* ---------- type & building blocks ---------- */
+.eyebrow { height: 28px; flex: none; font-family: var(--f-body); font-size: 16px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); display: flex; gap: 14px; align-items: center; }
+.eyebrow b { color: var(--primary); font-weight: 700; }
+.eyebrow .who { margin-left: auto; letter-spacing: .06em; text-transform: none; font-weight: 500; }
+.eyebrow .who span { display: inline-block; padding: 2px 12px; font-size: 14px; line-height: 1.5; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.eyebrow .who span.sec { background: var(--secondary-soft); color: var(--secondary); }
+h2 { font-size: 52px; letter-spacing: -.005em; }
+h3 { font-size: 26px; }
+.lead { font-size: 26px; color: var(--muted); max-width: 1180px; }
+.small { font-size: 18px; color: var(--muted); }
+.tiny { font-size: 15px; color: var(--faint); }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+.g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+.g21 { display: grid; grid-template-columns: 1.55fr 1fr; gap: 48px; }
+.g12 { display: grid; grid-template-columns: 1fr 1.45fr; gap: 48px; }
+.g2 > *, .g3 > *, .g21 > *, .g12 > * { min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.fill { flex: 1; min-height: 0; }
+.fill.g2, .fill.g21, .fill.g12, .fill.g3 { align-content: start; margin-top: 14px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 26px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* per-slide fill tweaks */
+[data-name="limits"] .panel { padding: 28px 30px; gap: 18px; }
+[data-name="limits"] .panel h3 { font-size: 32px; }
+[data-name="limits"] ul.dots { font-size: 25px; gap: 18px; }
+.panel.p { border-top: 5px solid var(--primary); }
+.panel.s { border-top: 5px solid var(--secondary); }
+.panel.n { border-top: 5px solid var(--g1); }
+ul.dots { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+ul.dots li { padding-left: 26px; position: relative; }
+ul.dots li::before { content: ""; position: absolute; left: 4px; top: .6em; width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
+ul.dots.s li::before { background: var(--secondary); }
+.stat { display: flex; flex-direction: column; gap: 2px; }
+.stat .v { font-family: var(--f-head); font-weight: 700; font-size: 64px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--primary); }
+.stat .v.s { color: var(--secondary); }
+.stat .v.n { color: var(--ink); }
+.stat .v small { font-size: .45em; margin-left: 4px; color: var(--muted); font-weight: 600; }
+.stat .l { font-size: 18px; color: var(--muted); }
+.stats { display: flex; gap: 56px; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 8px; font-size: 17px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+.chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.key { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -1px; margin-right: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 16px; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 4px; background: var(--surface); gap: 2px; align-self: flex-start; flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; padding: 8px 18px; border-radius: 999px; cursor: pointer; font-size: 17px; font-weight: 600; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+.btn { border: 1px solid var(--primary); color: var(--primary); background: var(--surface); padding: 8px 18px; border-radius: 999px; cursor: pointer; font-size: 17px; font-weight: 600; }
+.btn:hover { background: var(--primary-soft); }
+.ctl { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.note-box { font-size: 17px; color: var(--muted); border-left: 4px solid var(--secondary); padding: 4px 0 4px 16px; }
+.banner { display: flex; gap: 12px; align-items: center; padding: 10px 18px; border-radius: 10px; background: var(--secondary-soft); color: var(--secondary); font-size: 18px; font-weight: 500; }
+canvas.anim { display: block; width: 100%; }
+table { border-collapse: collapse; width: 100%; font-size: 19px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { font-size: 15px; font-weight: 600; color: var(--muted); letter-spacing: .05em; text-transform: uppercase; }
+td.r, th.r { text-align: right; }
+tr.hl td { color: var(--primary); font-weight: 600; }
+
+/* ---------- the platform sign ---------- */
+.sign { background: var(--panel); border-radius: 14px; padding: 18px 24px; color: var(--panel-ink); font-family: var(--f-dot); font-weight: 900; box-shadow: 0 16px 40px rgba(20,17,19,.28); }
+.sign .hdr, .sign .row { display: grid; grid-template-columns: 44px 1fr 110px 110px; gap: 14px; align-items: center; }
+.sign .hdr { font-family: var(--f-body); font-size: 14px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--panel-dim); padding-bottom: 8px; }
+.sign .hdr span:nth-child(n+3), .sign .min { text-align: right; }
+.sign .row { padding: 9px 0; border-top: 1px solid var(--panel-line); font-size: 28px; }
+.sign .dest { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sign .min { font-variant-numeric: tabular-nums; }
+.sign .ours { color: var(--panel-ours); }
+.sign.live .hdr, .sign.live .row { grid-template-columns: 44px 1fr 130px; }
+.sign .sstat { display: flex; align-items: center; gap: 8px; font-family: var(--f-body); font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--panel-dim); padding-top: 10px; border-top: 1px solid var(--panel-line); }
+.dot-live { width: 9px; height: 9px; border-radius: 50%; background: var(--panel-dim); flex: none; }
+.is-live .dot-live { background: #3ecf6e; box-shadow: 0 0 0 0 rgba(62,207,110,.6); animation: pulse 2s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(62,207,110,0); } 100% { box-shadow: 0 0 0 0 rgba(62,207,110,0); } }
+/* pinned live strip: sits in the slides' top margin, hidden on the title slide (the big sign is there) */
+.live-strip { position: absolute; top: 9px; right: 88px; z-index: 5; height: 42px; display: flex; align-items: center; gap: 14px; padding: 0 16px; border-radius: 10px; background: var(--panel); color: var(--panel-ink); box-shadow: 0 6px 18px rgba(20,17,19,.22); font-family: var(--f-body); font-size: 13px; transition: opacity .3s ease; }
+.live-strip .lbl { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--panel-dim); white-space: nowrap; }
+.live-strip .tr { display: flex; align-items: center; gap: 7px; font-family: var(--f-dot); font-weight: 900; font-size: 19px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.live-strip .bullet { width: 24px; height: 24px; font-size: 14px; }
+body.on-title .live-strip { opacity: 0; pointer-events: none; }
+body.flow.on-title .live-strip { display: none; }
+.sign .row.arr .dest { color: #3ecf6e; }
+.sign .row.arr .min { font-size: 22px; }
+body.flow .live-strip { position: static; margin: 10px 0 0; width: fit-content; max-width: 100%; overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { .is-live .dot-live { animation: none; } }
+.bullet { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-family: "Helvetica Neue", Arial, sans-serif; font-weight: 700; font-size: 19px; color: #fff; line-height: 1; flex: none; }
+.b-red { background: #ee352e; } .b-green { background: #00933c; } .b-purple { background: #b933ad; } .b-blue { background: #0039a6; }
+.b-orange { background: #ff6319; } .b-lime { background: #6cbe45; } .b-brown { background: #996633; } .b-grey { background: #808183; }
+.b-yellow { background: #fccc0a; color: #111; } .b-sir { background: #1d2f6f; border-radius: 8px; width: auto; padding: 0 8px; font-size: 15px; }
+.dim { opacity: .2; transition: opacity .3s; }
+
+/* ---------- slide-specific ---------- */
+.title-top { display: grid; grid-template-columns: 1.25fr 1fr; gap: 64px; align-items: center; flex: 1; }
+h1 { font-size: 104px; line-height: .98; letter-spacing: -.01em; color: var(--ink); }
+h1 em { font-style: normal; color: var(--primary); }
+.byline { display: flex; flex-direction: column; gap: 4px; font-size: 22px; color: var(--muted); }
+.byline strong { color: var(--ink); font-weight: 600; }
+.ticker { background: var(--panel); border-radius: 14px; padding: 16px 20px; font-family: var(--f-mono); font-size: 16px; color: var(--panel-ink); display: flex; flex-direction: column; gap: 6px; height: 330px; overflow: hidden; }
+.ticker .feeds { display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--panel-line); }
+.ticker .feeds span { font-size: 13px; padding: 3px 9px; border-radius: 6px; background: #2a2427; color: var(--panel-dim); transition: background .2s, color .2s; }
+.ticker .feeds span.hot { background: var(--panel-ours); color: #2b0d18; }
+.ticker .msg { display: grid; grid-template-columns: 86px 26px 1fr; gap: 10px; align-items: center; white-space: nowrap; overflow: hidden; animation: drop .35s ease; }
+.ticker .msg .k { color: var(--panel-dim); font-size: 13px; letter-spacing: .06em; }
+.ticker .msg .k.v { color: var(--panel-ours); }
+.ticker .bullet { width: 24px; height: 24px; font-size: 13px; }
+@keyframes drop { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.cal { display: grid; grid-template-columns: 130px repeat(7, 1fr); gap: 6px; font-variant-numeric: tabular-nums; }
+.cal .wd { font-size: 14px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .1em; text-align: center; }
+.cal .lab { font-size: 17px; font-weight: 600; display: flex; align-items: center; }
+.cal .d { height: 64px; border-radius: 8px; padding: 6px 10px; font-size: 18px; display: flex; flex-direction: column; justify-content: space-between; background: var(--grid); color: var(--faint); }
+.cal .d i { font-style: normal; font-size: 12px; font-weight: 600; letter-spacing: .03em; }
+.cal .d.h { background: var(--grid); color: var(--muted); }
+.cal .d.tr { background: var(--primary-soft); color: var(--primary); }
+.cal .d.va { background: var(--secondary-soft); color: var(--secondary); }
+.cal .d.te { background: var(--secondary); color: var(--surface); }
+.cal .d.x { background: transparent; }
+.lab .key { width: 16px; height: 16px; }
+.pipe { display: flex; gap: 0; align-items: stretch; }
+.pipe .box { flex: 1; padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; position: relative; }
+.pipe .box:first-child { border-radius: 12px 0 0 12px; }
+.pipe .box:last-child { border-radius: 0 12px 12px 0; background: var(--secondary); color: var(--surface); border-color: var(--secondary); }
+.pipe .box b { font-family: var(--f-head); font-size: 24px; }
+.pipe .box span { font-size: 16px; color: var(--muted); }
+.pipe .box:last-child span { color: var(--secondary-soft); }
+.pipe .box.on { background: var(--primary-soft); border-color: var(--primary); }
+.pipe .box .bar2 { height: 5px; border-radius: 3px; background: var(--grid); overflow: hidden; margin-top: 6px; }
+.pipe .box .bar2 i { display: block; height: 100%; width: 0; background: var(--primary); }
+/* input-row slide */
+.feat { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.feat .panel { padding: 16px 20px; gap: 6px; }
+.feat h3 { font-size: 20px; }
+.feat h3 small { font-family: var(--f-body); font-size: 14px; font-weight: 500; color: var(--faint); margin-left: 6px; }
+.kv { display: grid; grid-template-columns: auto auto 1fr; column-gap: 14px; row-gap: 3px; align-items: baseline; font-size: 16px; }
+.kv code { color: var(--ink); }
+.kv .n { font-family: var(--f-mono); font-weight: 500; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.kv span:nth-child(3n) { color: var(--muted); }
+/* architecture slide */
+.arch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 14px; }
+.arch > .panel { padding: 18px 18px 16px; gap: 0; }
+.arch h3 { font-size: 21px; margin-bottom: 4px; }
+.arch .who2 { font-size: 14px; color: var(--faint); margin-bottom: 12px; }
+.arch .blk { border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; background: var(--bg); }
+.arch .blk b { display: block; font-family: var(--f-head); font-size: 17px; font-weight: 700; color: var(--ink); line-height: 1.25; }
+.arch .blk span { display: block; font-size: 14px; color: var(--muted); line-height: 1.3; }
+.arch .blk.k { border-color: var(--primary); background: var(--primary-soft); }
+.arch .blk.k b { color: var(--primary); }
+.arch .blk.out { background: var(--secondary); border-color: var(--secondary); }
+.arch .blk.out b { color: var(--surface); }
+.arch .blk.out span { color: var(--secondary-soft); }
+.arch .ar { text-align: center; color: var(--faint); font-size: 15px; line-height: 1; padding: 3px 0; }
+.arch .foot { margin-top: auto; padding-top: 12px; font-size: 15px; color: var(--muted); }
+body.flow .feat, body.flow .arch { grid-template-columns: 1fr; }
+.formula { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-family: var(--f-head); font-weight: 700; font-size: 34px; }
+.formula .part { padding: 4px 16px; border-radius: 10px; border: 2px solid var(--line); background: var(--surface); }
+.formula .part.p { border-color: var(--primary); color: var(--primary); }
+.rows-live { display: flex; flex-direction: column; }
+.rows-live .r { display: grid; grid-template-columns: 1.5fr .9fr .8fr 1.1fr; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--line); font-size: 19px; font-variant-numeric: tabular-nums; animation: drop .35s ease; }
+.rows-live .r.h { font-size: 14px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; animation: none; }
+.rows-live .r span:nth-child(n+2) { text-align: right; }
+.rows-live .yh { color: var(--primary); font-weight: 600; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--muted); font-family: var(--f-body); font-size: 15px; }
+.chart text.val { fill: var(--ink); font-weight: 600; font-size: 16px; }
+.chart text.lbl { fill: var(--ink); font-size: 16px; }
+.chart .gridl { stroke: var(--grid); stroke-width: 1; }
+.chart .axis { stroke: var(--line); stroke-width: 1.5; }
+.tip { position: fixed; z-index: 30; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 1.5; box-shadow: 0 8px 24px rgba(0,0,0,.16); min-width: 160px; font-variant-numeric: tabular-nums; font-family: var(--f-body); }
+.tip .t { font-weight: 600; margin-bottom: 2px; }
+.tip .k { display: flex; justify-content: space-between; gap: 16px; }
+.lines { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- control bar ---------- */
+.bar { display: flex; align-items: center; gap: 14px; border-top: 1px solid var(--line); background: var(--surface); padding-block: 8px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); font-size: 14px; }
+.bar .nav { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); cursor: pointer; display: grid; place-items: center; flex: none; }
+.bar .nav:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.bar .nav:disabled { opacity: .35; cursor: default; }
+.bar .nav svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.prog { flex: 1; display: flex; gap: 3px; min-width: 0; }
+.prog button { flex: 1; height: 22px; border: 0; background: transparent; cursor: pointer; padding: 0; position: relative; min-width: 0; }
+.prog button::after { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: 2px; background: var(--line); }
+.prog button.done::after { background: var(--primary-3); }
+.prog button.cur::after { background: var(--primary); top: 8px; height: 6px; }
+.count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 56px; text-align: center; }
+.sect { color: var(--muted); white-space: nowrap; min-width: 92px; font-weight: 600; }
+.tool { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 13px; color: var(--muted); flex: none; }
+.tool:hover { color: var(--primary); border-color: var(--primary); }
+@media (max-width: 640px) { .sect, .tool.opt { display: none; } }
+@media (prefers-reduced-motion: reduce) { .slide, .slide.on { transition: none; } .ticker .msg, .rows-live .r { animation: none; } }
+</style>
+</head>
+<body>
+
+<div class="viewport" id="viewport">
+<div class="stage" id="stage">
+<div class="live-strip" id="live-strip" aria-label="Next uptown trains at W 4 St">
+  <span class="lbl"><span class="dot-live"></span><span class="txt">W 4 St uptown</span></span>
+  <span class="trs" style="display:flex;gap:16px"></span>
+</div>
+
+<!-- 0 · hook -->
+<section class="slide" data-name="hook" data-sect="Intro">
+  <div class="eyebrow"><b>A real train</b> Tue Nov 10, 8:25 pm · B train, uptown</div>
+  <div class="g2 fill" style="align-items:center">
+    <div class="stack" style="gap:22px">
+      <div class="sign" id="hk-sign" aria-label="Countdown sign replay">
+        <div class="hdr" style="grid-template-columns:44px 1fr 150px"><span></span><span>Countdown from the 8:25 pm prediction</span><span style="text-align:right">MTA</span></div>
+        <div class="row" style="grid-template-columns:44px 1fr 150px;font-size:34px"><span class="bullet b-orange">B</span><span class="dest">UPTOWN</span><span class="min" id="hk-min">2 MIN</span></div>
+      </div>
+      <div class="panel" style="flex-direction:row;align-items:center;justify-content:space-between">
+        <div><div class="small">Time now</div><div id="hk-now" style="font-family:var(--f-head);font-size:48px;font-weight:700;font-variant-numeric:tabular-nums">8:25:13 pm</div></div>
+        <div style="text-align:right"><div class="small">Waiting</div><div id="hk-wait" style="font-family:var(--f-head);font-size:48px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--primary)">0:00</div></div>
+      </div>
+      <button class="btn" id="hk-play" type="button" style="align-self:flex-start">Replay</button>
+    </div>
+    <div class="stack" style="gap:26px">
+      <h1 style="font-size:76px">The clock said <em>2&nbsp;minutes</em>.<br>The train took <em id="hk-took" style="opacity:.15">5:19</em>.</h1>
+      <p class="lead" id="hk-cap" style="opacity:.15">A real MTA prediction from our recordings, played at 20× speed. Cases this bad are rare (2% of 2-minute calls), but for trains 20–30 min away the clock is off by about 2 minutes on average.</p>
+      <p class="lead" style="color:var(--ink);font-weight:600">How wrong are these clocks, and can we do better?</p>
+    </div>
+  </div>
+</section>
+
+<!-- 1 · title -->
+<section class="slide" data-name="title" data-sect="Intro">
+  <div class="eyebrow"><b>Deep Learning · Fall 2026</b> Final project · Group 8</div>
+  <div class="title-top">
+    <div class="stack" style="gap:28px">
+      <h1>Countdown Clock <em>Challenge</em></h1>
+      <p class="lead" style="font-size:28px">Can a neural network predict when an NYC subway train will arrive more accurately than the MTA's own platform countdown clocks?</p>
+      <div class="byline"><strong>Yared Tsegaye Gizaw · Alefew Yimam</strong><span>Fordham University</span></div>
+    </div>
+    <div class="stack" style="gap:10px">
+      <div class="sign live" id="live-big" aria-label="Countdown sign for W 4 St–Wash Sq, uptown" aria-live="off">
+        <div class="hdr"><span></span><span>W 4 St · Uptown &amp; Queens</span><span>MTA clock</span></div>
+        <div class="rows"></div>
+        <div class="sstat"><span class="dot-live"></span><span class="txt">Connecting to MTA feed…</span></div>
+      </div>
+      <p class="tiny" id="live-note">B D F M trains at W 4 St–Wash Sq, from the MTA's public feed, read every 30 s.</p>
+    </div>
+  </div>
+  <div class="wide"><canvas class="anim" id="cv-title" style="height:170px" aria-label="Animated D line with trains moving north"></canvas></div>
+</section>
+
+<!-- 1b · agenda -->
+<section class="slide" data-name="agenda" data-sect="Intro">
+  <div class="eyebrow"><b>Agenda</b></div>
+  <h2>Our route today</h2>
+  <div class="fill" style="display:flex;align-items:center">
+    <svg id="ag-svg" viewBox="0 0 1424 460" style="width:100%;height:auto;overflow:visible" role="list" aria-label="Agenda"></svg>
+  </div>
+  <p class="tiny">Click a stop to jump there. The bottom bar always shows the section you are in.</p>
+</section>
+
+<!-- 2 · problem -->
+<section class="slide" data-name="problem" data-sect="Intro">
+  <div class="eyebrow"><b>The problem</b></div>
+  <h2>The further away the train, the more the countdown is off</h2>
+  <div class="g12 fill">
+    <div class="stack">
+      <h3>MTA countdown error</h3>
+      <p class="small">Mean absolute error, seconds · test week Nov 15–21 · 2.8 M predictions. Click a bar.</p>
+      <div class="chart" id="ch-problem"></div>
+      <p class="small">At 20–30 min, <strong>1 in 10</strong> predictions is off by more than 4½ minutes, and 8% by more than 5.</p>
+    </div>
+    <div class="stack" style="gap:22px">
+      <div class="seg" role="group" aria-label="How far away is the train" id="pb-seg"></div>
+      <div class="panel s" style="gap:16px">
+        <p class="small" id="pb-head"></p>
+        <svg id="pb-svg" viewBox="0 0 760 190" role="img" aria-label="Where the train really arrives compared with the countdown"></svg>
+        <p class="tiny">Dot: where the train arrives on average. Bar: ± the average error. Shaded box: within 1 minute.</p>
+        <div class="stats" style="gap:44px">
+          <div class="stat"><span class="v s num" id="pb-mae"></span><span class="l">average error</span></div>
+          <div class="stat"><span class="v s num" id="pb-bias"></span><span class="l" id="pb-bias-l"></span></div>
+          <div class="stat"><span class="v s num" id="pb-w60"></span><span class="l">within 1 minute</span></div>
+        </div>
+      </div>
+      <p>Riders decide when to leave, which line to take and whether to run based on these numbers. <strong>Our goal:</strong> predict the same arrivals, for the same trains at the same moments, with a smaller error.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 3 · feeds -->
+<section class="slide" data-name="feeds" data-sect="Background">
+  <div class="eyebrow"><b>Background</b> How the subway reports its trains</div>
+  <h2>Eight public feeds, which we read every 30 seconds</h2>
+  <div class="g2 fill">
+    <div class="stack" style="gap:18px">
+      <div class="ticker" id="ticker" aria-label="Simulated feed messages">
+        <div class="feeds" id="feed-chips"></div>
+      </div>
+      <p class="tiny" style="margin-top:-10px">Simulated messages, sped up: a poll every 8 s instead of every 30 s. Hover to pause.</p>
+      <div class="g2" style="gap:20px">
+        <div class="panel s"><h3>Trip updates</h3><p class="small">Predicted arrival at each next stop. <strong style="color:var(--ink)">This is the countdown clock</strong>, our opponent B0.</p></div>
+        <div class="panel p"><h3>Vehicle positions</h3><p class="small"><code>STOPPED_AT</code>, <code>INCOMING_AT</code> or <code>IN_TRANSIT_TO</code> a stop. This gives the true arrival times.</p></div>
+      </div>
+    </div>
+    <div class="stack" style="gap:18px">
+      <div class="seg" role="group" aria-label="Line group">
+        <button type="button" id="div-num" aria-pressed="true">Numbered lines</button>
+        <button type="button" id="div-let" aria-pressed="false">Lettered lines</button>
+      </div>
+      <div class="lines" id="bullets">
+        <span class="bullet b-red" data-d="num">1</span><span class="bullet b-red" data-d="num">2</span><span class="bullet b-red" data-d="num">3</span>
+        <span class="bullet b-green" data-d="num">4</span><span class="bullet b-green" data-d="num">5</span><span class="bullet b-green" data-d="num">6</span>
+        <span class="bullet b-purple" data-d="num">7</span><span class="bullet b-grey" data-d="num">S</span>
+        <span class="bullet b-blue" data-d="let">A</span><span class="bullet b-blue" data-d="let">C</span><span class="bullet b-blue" data-d="let">E</span>
+        <span class="bullet b-orange" data-d="let">B</span><span class="bullet b-orange" data-d="let">D</span><span class="bullet b-orange" data-d="let">F</span><span class="bullet b-orange" data-d="let">M</span>
+        <span class="bullet b-lime" data-d="let">G</span><span class="bullet b-brown" data-d="let">J</span><span class="bullet b-brown" data-d="let">Z</span><span class="bullet b-grey" data-d="let">L</span>
+        <span class="bullet b-yellow" data-d="let">N</span><span class="bullet b-yellow" data-d="let">Q</span><span class="bullet b-yellow" data-d="let">R</span><span class="bullet b-yellow" data-d="let">W</span>
+      </div>
+      <div class="panel n" id="div-text"></div>
+      <p class="note-box">How the MTA turns positions into a countdown is not published. We treat it as a black box and only compare against its output.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 4 · data -->
+<section class="slide" data-name="data" data-sect="Data">
+  <div class="eyebrow"><b>Data</b> Two sources, and why we need both</div>
+  <h2>We recorded the MTA ourselves and learned from six months of history</h2>
+  <div class="wide"><svg id="flow-svg" viewBox="0 0 1424 300" style="width:100%;display:block" role="img" aria-label="Data pipeline from feeds and history to feature rows"></svg></div>
+  <div class="g2">
+    <div class="panel p">
+      <h3>Live · our recorder</h3>
+      <div class="stats" style="gap:40px">
+        <div class="stat"><span class="v num">22</span><span class="l">days, Oct 31 – Nov 21</span></div>
+        <div class="stat"><span class="v num">2,880</span><span class="l">polls a day</span></div>
+        <div class="stat"><span class="v num">230<small>MB</small></span><span class="l">a day, compressed</span></div>
+      </div>
+      <p class="small">The only source of the <strong style="color:var(--ink)">MTA's predictions</strong> and of the <strong style="color:var(--ink)">position reports</strong>. A Google Cloud VM records; a home PC fills its gaps.</p>
+    </div>
+    <div class="panel s">
+      <h3>History · subwaydata.nyc</h3>
+      <div class="stats" style="gap:40px">
+        <div class="stat"><span class="v s num">183</span><span class="l">days, May 1 – Oct 30</span></div>
+        <div class="stat"><span class="v s num">160<small>K</small></span><span class="l">stop arrivals a day</span></div>
+        <div class="stat"><span class="v s num">7.8<small>M</small></span><span class="l">training rows</span></div>
+      </div>
+      <p class="small">Enough to teach a deep model how trains move. But <strong style="color:var(--ink)">no MTA predictions</strong>, and its arrival times run late.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 5 · arrival -->
+<section class="slide" data-name="arrival" data-sect="Data">
+  <div class="eyebrow"><b>Data</b> Ground truth</div>
+  <h2>When exactly does a train "arrive"?</h2>
+  <p class="lead">Ours: the first position report that says the train is <code>STOPPED_AT</code> the platform. History records a later moment, the last time the stop was still listed in the feed.</p>
+  <div class="seg" role="group" aria-label="Line group">
+    <button type="button" id="arr-num" aria-pressed="true">Numbered lines · +30 s</button>
+    <button type="button" id="arr-let" aria-pressed="false">Lettered lines · +77 s</button>
+  </div>
+  <div class="wide fill" style="min-height:300px"><canvas class="anim" id="cv-arrival" style="height:100%;min-height:300px" aria-label="Animated arrival timeline"></canvas></div>
+  <div class="g2">
+    <p>History runs <strong>30 s</strong> late on numbered lines and <strong>77 s</strong> late on lettered lines (medians, measured on our recordings). Scored against it, every clock would look worse at short range.</p>
+    <p>Fix: a <strong>per-station offset</strong>, fitted on the training week only, moves history times onto the <code>STOPPED_AT</code> definition before pretraining.</p>
+  </div>
+</section>
+
+<!-- 6 · splits -->
+<section class="slide" data-name="splits" data-sect="Data">
+  <div class="eyebrow"><b>Data</b> Splits</div>
+  <h2>Train, tune, then test once on a week nobody has seen</h2>
+  <div class="g21 fill">
+    <div class="cal" id="cal" aria-label="Calendar of the data splits"></div>
+    <div class="stack" style="gap:18px">
+      <div class="panel n"><h3>History</h3><p class="small">May 1 – Oct 30 · pretraining only</p></div>
+      <ul class="dots">
+        <li>The validation week is <strong>never trained on</strong>. It only picks settings: number of trees, epochs, model size.</li>
+        <li>The test-week model is the train-week model with those settings.</li>
+        <li>Every model is frozen before the test week is opened; the deep models are saved with a SHA-256 fingerprint.</li>
+        <li>One scorer for every model, run once.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 7 · task -->
+<section class="slide" data-name="task" data-sect="Method">
+  <div class="eyebrow"><b>Method</b> The prediction task</div>
+  <h2>One row = one train, one later stop, one moment</h2>
+  <div class="wide"><canvas class="anim" id="cv-task" style="height:190px" aria-label="A train moving; past is known, future is not"></canvas></div>
+  <div class="g2 fill">
+    <div class="stack" style="gap:20px">
+      <div class="formula" aria-label="prediction equals anchor time plus base plus y hat">
+        <span>prediction =</span><span class="part">anchor time</span><span>+</span><span class="part">base</span><span>+</span><span class="part p">ŷ</span>
+      </div>
+      <ul class="dots">
+        <li><strong>Anchor:</strong> the last stop the train was confirmed at.</li>
+        <li><strong>base:</strong> the typical travel time to the target, the median from history by line, direction, segment, hour and weekend.</li>
+        <li><strong>ŷ:</strong> what every model learns, the correction to the typical time. Absolute-error loss, the metric we score.</li>
+        <li><strong>Inputs:</strong> only what was known at that moment. Never the MTA's prediction. Checked by assertions.</li>
+      </ul>
+    </div>
+    <div class="stack" style="gap:8px">
+      <p class="small" id="task-cap"></p>
+      <div class="rows-live" id="task-rows"></div>
+      <p class="tiny" style="margin-top:6px">One moment every 10 min per train (history: 15% of trips, every 15 min): history 7.8 M · train 3.2 M · validation 2.8 M · test 2.8 M</p>
+    </div>
+  </div>
+</section>
+
+<!-- 7b · one real input row -->
+<section class="slide" data-name="input" data-sect="Method">
+  <div class="eyebrow"><b>Method</b> One real input row</div>
+  <h2>What a model actually receives</h2>
+  <div class="g21 fill">
+    <div class="feat">
+      <div class="panel p">
+        <h3>This train's past <small>the LSTM reads these</small></h3>
+        <svg viewBox="0 0 400 150" style="width:100%" role="img" aria-label="Last 8 segment delays, oldest to newest: -29, -15, -11, -2, -11, -11, +4, -16 seconds">
+          <line x1="10" x2="390" y1="62" y2="62" style="stroke:var(--line);stroke-width:2"/>
+          <g style="font:13px 'IBM Plex Mono',monospace;fill:var(--muted)" text-anchor="middle">
+            <rect x="22" y="62" width="30" height="58" rx="3" style="fill:var(--secondary-2)"/><text x="37" y="137">−29</text>
+            <rect x="69" y="62" width="30" height="30" rx="3" style="fill:var(--secondary-2)"/><text x="84" y="109">−15</text>
+            <rect x="116" y="62" width="30" height="22" rx="3" style="fill:var(--secondary-2)"/><text x="131" y="101">−11</text>
+            <rect x="163" y="62" width="30" height="4" rx="2" style="fill:var(--secondary-2)"/><text x="178" y="83">−2</text>
+            <rect x="210" y="62" width="30" height="22" rx="3" style="fill:var(--secondary-2)"/><text x="225" y="101">−11</text>
+            <rect x="257" y="62" width="30" height="22" rx="3" style="fill:var(--secondary-2)"/><text x="272" y="101">−11</text>
+            <rect x="304" y="54" width="30" height="8" rx="2" style="fill:var(--primary)"/><text x="319" y="46">+4</text>
+            <rect x="351" y="62" width="30" height="32" rx="3" style="fill:var(--secondary-2)"/><text x="366" y="111">−16</text>
+            <text x="37" y="20">sd8</text><text x="366" y="20">sd1</text>
+          </g>
+          <text x="200" y="20" text-anchor="middle" style="font:13px 'IBM Plex Sans',Arial;fill:var(--faint)">oldest → newest segment</text>
+        </svg>
+        <p class="tiny" style="margin:0">Delay per segment = actual − typical, in seconds. Below the line = faster than usual.</p>
+      </div>
+      <div class="panel p">
+        <h3>Right now</h3>
+        <div class="kv">
+          <code>elapsed</code><span class="n">113 s</span><span>since it reached its last stop</span>
+          <code>overdue</code><span class="n">−357 s</span><span>not yet due at the next stop</span>
+          <code>dev1</code><span class="n">−16 s</span><span>last segment vs typical</span>
+          <code>dev3</code><span class="n">−23 s</span><span>last 3 segments vs typical</span>
+        </div>
+      </div>
+      <div class="panel s">
+        <h3>The train ahead</h3>
+        <div class="kv">
+          <code>gap</code><span class="n">205 s</span><span>left our last stop 3.4 min earlier</span>
+          <code>ahead_since</code><span class="n">318 s</span><span>no new report for 5.3 min</span>
+          <code>ahead_dev</code><span class="n">–</span><span>not at the target yet</span>
+          <code>ahead_pace</code><span class="n">0 s</span><span>no progress reported past our stop</span>
+        </div>
+      </div>
+      <div class="panel n">
+        <h3>Target and context</h3>
+        <div class="kv">
+          <code>base</code><span class="n">662 s</span><span>typical time to the target</span>
+          <code>n_stops</code><span class="n">2</span><span>stops to go</span>
+          <code>route · dir</code><span class="n">B · S</span><span>embeddings</span>
+          <code>hour · weekend</code><span class="n">17.8 · 0</span><span>5:46 pm, a weekday</span>
+        </div>
+      </div>
+    </div>
+    <div class="stack" style="gap:18px">
+      <p><strong>Mon Nov 9, 5:46:13 pm.</strong> A southbound B train. When will it reach stop D24S, 2 stops ahead?</p>
+      <p class="small" style="margin-bottom:-8px">Not inputs: the answer we score against</p>
+      <table>
+        <thead><tr><th></th><th class="r">Arrival</th><th class="r">Error</th></tr></thead>
+        <tbody>
+          <tr class="hl"><td>Actual</td><td class="r">6:01:55</td><td class="r">–</td></tr>
+          <tr><td>B1 · anchor + base</td><td class="r">5:55:22</td><td class="r">6:33 early</td></tr>
+          <tr><td>MTA clock</td><td class="r">5:55:20</td><td class="r">6:35 early</td></tr>
+          <tr><td>B2 · trees</td><td class="r">5:56:06</td><td class="r">5:49 early</td></tr>
+        </tbody>
+      </table>
+      <p class="note-box">A hard case: every input says "normal", and the delay happens after this moment. The only hint is the silent train ahead.</p>
+      <p class="tiny">M2a and M2b also get one token for every train on the line: position, <code>elapsed</code>, <code>overdue</code>, <code>dev1</code>, <code>dev3</code>, <code>gap</code>, <code>sd1–8</code>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 8 · baselines -->
+<section class="slide" data-name="baselines" data-sect="Models">
+  <div class="eyebrow"><b>Models</b> Baselines</div>
+  <h2>Three baselines every deep model has to beat</h2>
+  <div class="g3 fill">
+    <div class="panel s">
+      <span class="tiny" style="font-weight:600;letter-spacing:.1em">B0</span>
+      <h3>The MTA countdown</h3>
+      <svg viewBox="0 0 400 150" style="width:100%" aria-hidden="true" id="b0-svg"></svg>
+      <p class="small">Its prediction in the feed at the same moment, for the same train and stop.</p>
+      <div class="stat"><span class="v s num">84.6<small>s</small></span><span class="l">validation MAE</span></div>
+      <p class="tiny">Drawbacks: black box; at 0–2 min the train comes about 25 s sooner than shown; weakest far out.</p>
+    </div>
+    <div class="panel n">
+      <span class="tiny" style="font-weight:600;letter-spacing:.1em">B1</span>
+      <h3>Typical times</h3>
+      <svg viewBox="0 0 400 150" style="width:100%" aria-hidden="true" id="b1-svg"></svg>
+      <p class="small">Anchor time + the median travel time from history. No live information.</p>
+      <div class="stat"><span class="v n num">82.0<small>s</small></span><span class="l">validation MAE</span></div>
+      <p class="tiny">Drawbacks: blind to delays; 54 s early on average; worse than the MTA at 20–30 min.</p>
+    </div>
+    <div class="panel p">
+      <span class="tiny" style="font-weight:600;letter-spacing:.1em">B2</span>
+      <h3>Gradient-boosted trees</h3>
+      <svg viewBox="0 0 400 156" style="width:100%;overflow:visible" aria-hidden="true" id="b2-svg"></svg>
+      <p class="small">Small trees in a row, each fixing what the ones before got wrong. Same row features as M1; 486 trees kept by validation.</p>
+      <div class="stat"><span class="v num">61.0<small>s</small></span><span class="l">validation MAE</span></div>
+      <p class="tiny">Drawbacks: sees each train alone, through hand-made features.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 9 · M1 -->
+<section class="slide" data-name="m1" data-sect="Models">
+  <div class="eyebrow"><b>Models</b> M1 <span class="who"><span class="sec">Alefew</span></span></div>
+  <h2>M1: an LSTM that reads a train's recent delays</h2>
+  <div class="g21 fill">
+    <div class="stack">
+      <svg id="m1-svg" viewBox="0 0 900 430" style="width:100%" role="img" aria-label="M1 architecture: LSTM over the last 8 segment delays, joined with other features, MLP head"></svg>
+    </div>
+    <div class="stack" style="gap:18px">
+      <p>A train that lost time on each of its last few segments is likely to keep losing it. The LSTM reads those 8 delays in order.</p>
+      <table>
+        <thead><tr><th>Per-train model</th><th class="r">Val MAE</th></tr></thead>
+        <tbody>
+          <tr><td>M1 LSTM</td><td class="r">59.7 s</td></tr>
+          <tr class="hl"><td>M1 + target-stop embedding</td><td class="r">58.5 s</td></tr>
+          <tr><td style="color:var(--muted)">B2 trees, for reference</td><td class="r" style="color:var(--muted)">61.0 s</td></tr>
+        </tbody>
+      </table>
+      <p class="note-box">All per-train models land within about 2 s of the trees. The pilot showed the same thing: the input, not the network, is the limit.</p>
+      <p class="tiny">We also tried attention across a train's future stops: 59.5 s, no gain.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 10 · line-wide -->
+<section class="slide" data-name="linewide" data-sect="Models">
+  <div class="eyebrow"><b>Models</b> The line-wide idea</div>
+  <h2>Let each train see every other train on its line</h2>
+  <div class="ctl">
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" id="lw-one" aria-pressed="false">Per-train view</button>
+      <button type="button" id="lw-all" aria-pressed="true">Line-wide view</button>
+    </div>
+    <button type="button" class="btn" id="lw-hold">Hold a train ahead for 2 min</button>
+    <button type="button" class="btn" id="lw-pause">Pause</button>
+    <span class="small">Simulation. Click a train to predict for it.</span>
+  </div>
+  <div class="wide fill" style="min-height:280px"><canvas class="anim" id="cv-line" style="height:100%;min-height:280px" aria-label="Simulation of trains on the D line"></canvas></div>
+  <div class="g2">
+    <p id="lw-text" style="font-size:21px"></p>
+    <ul class="dots s" style="font-size:19px">
+      <li>A <strong>snapshot</strong> = every train on the same line and direction seen in the last 15 min, as known at that moment. About 10 trains, up to 35.</li>
+      <li>Each train is a <strong>token</strong>: position relative to the predicted train, time since its last stop, how overdue, its last 8 segment delays.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 11 · M2 -->
+<section class="slide" data-name="m2" data-sect="Models">
+  <div class="eyebrow"><b>Models</b> M2a vs M2b <span class="who"><span class="sec">M2a · Alefew</span> <span>M2b · Yared</span></span></div>
+  <h2>Same input, two ways to read the line</h2>
+  <div class="g2" style="margin-top:14px">
+    <div class="panel s">
+      <h3>M2a · Bidirectional LSTM</h3>
+      <svg id="m2a-svg" viewBox="0 0 640 210" style="width:100%" role="img" aria-label="BiLSTM passes information train by train"></svg>
+      <p class="small">Reads the trains in route order, front to back and back to front. News from a train far ahead passes through every train in between, <strong style="color:var(--ink)">one step at a time</strong>.</p>
+    </div>
+    <div class="panel p">
+      <h3>M2b · Transformer encoder</h3>
+      <svg id="m2b-svg" viewBox="0 0 640 210" style="width:100%" role="img" aria-label="Transformer links every train to every other train at once"></svg>
+      <p class="small">Self-attention links every train to every other train <strong style="color:var(--ink)">in one step</strong>. Final: 3 layers, 4 heads, width 64, about 150 K parameters, 5 seeds averaged.</p>
+    </div>
+  </div>
+  <p class="small" style="margin-top:8px"><strong style="color:var(--ink)">Then the same head for both:</strong></p>
+  <div class="pipe" aria-label="Shared head">
+    <div class="box"><b>Encoder output</b><span>at the predicted train</span></div>
+    <div class="box"><b>+ the row's features</b><span>base, stops to go, train ahead</span></div>
+    <div class="box"><b>+ embeddings</b><span>line, target stop, direction</span></div>
+    <div class="box"><b>MLP</b><span>batch norm, dropout</span></div>
+    <div class="box"><b>ŷ</b><span>the correction</span></div>
+  </div>
+</section>
+
+<!-- 11b · architectures -->
+<section class="slide" data-name="arch" data-sect="Models">
+  <div class="eyebrow"><b>Models</b> Architectures</div>
+  <h2>The three deep models, layer by layer</h2>
+  <div class="arch">
+    <div class="panel n">
+      <h3>M1 · LSTM</h3>
+      <div class="who2">one row in, one stop out</div>
+      <div class="blk k"><b>sd8 → sd1 → LSTM</b><span>128 units · the train's past</span></div>
+      <div class="ar">↓</div>
+      <div class="blk"><b>+ row features</b><span>base, elapsed, overdue, gap, ahead_* …</span></div>
+      <div class="ar">↓</div>
+      <div class="blk"><b>+ embeddings</b><span>line, direction, hour (+ target stop in M1 + stop)</span></div>
+      <div class="ar">↓</div>
+      <div class="blk"><b>MLP 512 → 256 → 128</b><span>batch norm, ReLU, dropout 0.1</span></div>
+      <div class="ar">↓</div>
+      <div class="blk out"><b>ŷ</b><span>for one stop</span></div>
+      <p class="foot">5 seeds averaged</p>
+    </div>
+    <div class="panel s">
+      <h3>M2a · BiLSTM over the line</h3>
+      <div class="who2">M1 + stop, plus the other trains</div>
+      <div class="blk"><b>sd8 → sd1 → LSTM</b><span>128 units, as in M1</span></div>
+      <div class="ar">↓</div>
+      <div class="blk k"><b>Line snapshot → BiLSTM</b><span>every train in route order · token 32, 64 units each way</span></div>
+      <div class="ar">↓</div>
+      <div class="blk"><b>+ row features + embeddings</b><span>line, direction, hour, target stop</span></div>
+      <div class="ar">↓</div>
+      <div class="blk"><b>MLP 512 → 256 → 128</b><span>batch norm, ReLU, dropout 0.1</span></div>
+      <div class="ar">↓</div>
+      <div class="blk out"><b>ŷ</b><span>for one stop</span></div>
+      <p class="foot">5 seeds averaged · best: 55.9 s</p>
+    </div>
+    <div class="panel p">
+      <h3>M2b · Transformer over the line</h3>
+      <div class="who2">no LSTM: sd1–8 sit in each token</div>
+      <div class="blk"><b>Line snapshot</b><span>one token per train: position, elapsed, overdue, dev1, dev3, gap, sd1–8</span></div>
+      <div class="ar">↓</div>
+      <div class="blk"><b>MLP in</b><span>→ width 64</span></div>
+      <div class="ar">↓</div>
+      <div class="blk k"><b>Transformer encoder</b><span>3 layers, 4 heads, FF 128 · full attention</span></div>
+      <div class="ar">↓</div>
+      <div class="blk"><b>Our train's output + row features + embeddings</b><span>line, target stop, direction</span></div>
+      <div class="ar">↓</div>
+      <div class="blk"><b>MLP 128 → 64</b><span>batch norm, dropout</span></div>
+      <div class="ar">↓</div>
+      <div class="blk out"><b>ŷ</b><span>for one stop</span></div>
+      <p class="foot">~150 K parameters · 5 seeds · 57.0 s</p>
+    </div>
+  </div>
+  <p class="small" style="margin-top:14px"><strong style="color:var(--ink)">All trained the same way:</strong> pretrain on history → fine-tune on the train week → early stop on validation. Adam, L1 loss, dropout, batch norm, Xavier init, gradient clipping.</p>
+</section>
+
+<!-- 13 · results -->
+<section class="slide" data-name="results" data-sect="Results">
+  <div class="eyebrow"><b>Results</b></div>
+  <h2>Every learned model beats the countdown clock</h2>
+  <div class="banner">Test week Nov 15–21 · 2.8 M predictions, scored once after every model was frozen. Proposal goal: at least 20% lower error than the MTA at 10–30 min ahead. Every learned model meets it.</div>
+  <div class="g2 fill">
+    <div class="stack" style="gap:10px">
+      <div class="ctl" style="justify-content:space-between"><h3>Error by model</h3><div class="seg" role="group" aria-label="Horizon" id="rs-seg"></div></div>
+      <p class="small" id="rs-sub"></p>
+      <div class="chart" id="ch-overall"></div>
+    </div>
+    <div class="stack" style="gap:10px">
+      <h3>Error by how far ahead</h3>
+      <p class="small">Mean absolute error, seconds</p>
+      <div class="chart" id="ch-bands"></div>
+      <div class="legend"><span><span class="key" style="background:var(--secondary)"></span>MTA</span><span><span class="key" style="background:var(--g2)"></span>B1 typical times</span><span><span class="key" style="background:var(--g3)"></span>B2 trees</span><span><span class="key" style="background:var(--primary-2)"></span>M2b transformer</span><span><span class="key" style="background:var(--primary)"></span>M2a BiLSTM</span></div>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><span class="v num">−31<small>%</small></span><span class="l">M2a vs the MTA at 20–30 min (86.7 vs 125.9 s)</span></div>
+    <div class="stat"><span class="v num">−30<small>%</small></span><span class="l">M2a vs the MTA at 10–20 min (64.4 vs 92.2 s)</span></div>
+    <div class="stat"><span class="v n num">70<small>%</small></span><span class="l">M2a predictions within 1 min (MTA: 54%)</span></div>
+  </div>
+</section>
+
+<!-- 14 · ablation -->
+<section class="slide" data-name="ablation" data-sect="Results">
+  <div class="eyebrow"><b>Results</b> Where the gain comes from <span class="who"><span class="sec">Alefew</span></span></div>
+  <h2>Seeing the other trains is worth about 2 seconds, and more far out</h2>
+  <p class="lead">The same M2a network trained twice: once seeing the other trains on the line, once with them hidden. One training each, validation week.</p>
+  <div class="g21 fill">
+    <div class="chart" id="ch-abl"></div>
+    <div class="stack" style="gap:26px">
+      <div class="stat"><span class="v num">2.2<small>s</small></span><span class="l">gain overall</span></div>
+      <div class="stat"><span class="v n num">≈0<small>s</small></span><span class="l">gain when the train is 0–2 min away</span></div>
+      <div class="stat"><span class="v num">4.4<small>s</small></span><span class="l">gain when it is 20–30 min away</span></div>
+      <p class="note-box">With the other trains hidden, M2a scores 59.05 s, about the same as one training of M1 + stop. So the gain comes from seeing the line, not from the network.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 15 · limitations -->
+<section class="slide" data-name="limits" data-sect="Wrap-up">
+  <div class="eyebrow"><b>Wrap-up</b> Limitations</div>
+  <h2>What could be better</h2>
+  <div class="g3 fill">
+    <div class="panel n"><h3>Data</h3><ul class="dots">
+      <li>Three weeks of live data and one test week.</li>
+      <li>History needs a correction offset; its errors carry into pretraining.</li>
+      <li>Near midnight a snapshot holds trains from one service day only.</li></ul></div>
+    <div class="panel p"><h3>Models</h3><ul class="dots">
+      <li>Deep models beat the trees by only 1–5 s and need a GPU.</li>
+      <li>No service alerts or planned work as inputs.</li>
+      <li>The MTA's method is a black box, so we can't explain its errors.</li></ul></div>
+    <div class="panel s"><h3>Scope</h3><ul class="dots s">
+      <li>Predictions stop at 30 minutes ahead.</li>
+      <li>A rerouted train can make one input use a stop it never reaches (rare).</li>
+      <li>Scored offline; a live board is the next step.</li></ul></div>
+  </div>
+</section>
+
+<!-- 17 · thanks -->
+<section class="slide" data-name="thanks" data-sect="Wrap-up">
+  <div class="stack fill" style="justify-content:center;gap:22px">
+    <h1>Thank you</h1>
+    <p class="lead">Questions?</p>
+    <div class="byline"><strong>Yared Tsegaye Gizaw · Alefew Yimam</strong><span>github.com/Yared-betsega/NYC-subway-arrival-prediction</span><span>Data: MTA GTFS-Realtime · subwaydata.nyc</span></div>
+  </div>
+  <div class="wide"><canvas class="anim" id="cv-thanks" style="height:150px" aria-hidden="true"></canvas></div>
+</section>
+
+</div>
+</div>
+
+<nav class="bar" aria-label="Slides">
+  <button class="nav" id="prev" type="button" aria-label="Previous slide"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <span class="sect" id="sect"></span>
+  <div class="prog" id="prog"></div>
+  <span class="count" id="count"></span>
+  <button class="tool opt" id="theme" type="button">Theme</button>
+  <button class="tool opt" id="full" type="button">Full screen</button>
+  <button class="nav" id="next" type="button" aria-label="Next slide"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+</nav>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+(() => {
+'use strict';
+const NS = 'http://www.w3.org/2000/svg';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const root = document.documentElement;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function txt(parent, x, y, s, attrs = {}) { const t = el('text', { x, y, ...attrs }, parent); t.textContent = s; return t; }
+let TK = {};
+function readTokens() {
+  const cs = getComputedStyle(root);
+  for (const k of ['bg','surface','ink','muted','faint','line','grid','primary','primary-2','primary-3','primary-soft','secondary','secondary-2','secondary-soft','g1','g2','g3'])
+    TK[k] = cs.getPropertyValue('--' + k).trim();
+}
+readTokens();
+
+/* ---------- tooltip ---------- */
+const tip = $('#tip');
+function showTip(ev, title, rows) {
+  tip.innerHTML = `<div class="t">${title}</div>` + rows.map(([k, v, c]) =>
+    `<div class="k"><span>${c ? `<span class="key" style="background:var(${c})"></span>` : ''}${k}</span><b>${v}</b></div>`).join('');
+  tip.hidden = false;
+  tip.style.left = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+  tip.style.top = Math.min(ev.clientY + 14, innerHeight - tip.offsetHeight - 8) + 'px';
+}
+const hideTip = () => { tip.hidden = true; };
+function vbar(x, y0, w, y1) { const r = Math.min(5, (y0 - y1) / 2, w / 2); return `M${x},${y0}V${y1 + r}Q${x},${y1} ${x + r},${y1}H${x + w - r}Q${x + w},${y1} ${x + w},${y1 + r}V${y0}Z`; }
+function hbar(x0, y, x1, h) { const r = Math.min(5, (x1 - x0) / 2, h / 2); return `M${x0},${y}H${x1 - r}Q${x1},${y} ${x1},${y + r}V${y + h - r}Q${x1},${y + h} ${x1 - r},${y + h}H${x0}Z`; }
+
+/* ---------- canvas helper ---------- */
+function fit(cv) {
+  const w = cv.offsetWidth, h = cv.offsetHeight;
+  if (!w || !h) return null;
+  const r = cv.getBoundingClientRect();
+  const s = (r.width / w) * (devicePixelRatio || 1);
+  const bw = Math.round(w * s), bh = Math.round(h * s);
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+  const c = cv.getContext('2d');
+  c.setTransform(s, 0, 0, s, 0, 0);
+  c.clearRect(0, 0, w, h);
+  return [c, w, h];
+}
+function rrect(c, x, y, w, h, r) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); }
+
+/* ---------- train simulator (D line, northbound) ---------- */
+const D_STOPS = ['W 4 St', '34 St', '42 St', '47–50 Sts', '7 Av', '59 St', '125 St', '145 St', '155 St', '161 St', '167 St', '170 St', '174–175 Sts', 'Tremont Av', '182–183 Sts', 'Fordham Rd'];
+const D_SEG = [1.6, 0.7, 0.6, 0.6, 0.8, 2.8, 1.1, 0.8, 0.9, 0.8, 0.6, 0.7, 0.8, 0.6, 0.6];   // typical relative run times
+class Sim {
+  constructor(first, n, ps, o = {}) {
+    this.first = first; this.n = n; this.seg = D_SEG.slice(first, first + n - 1);
+    this.v = o.v ?? 0.42; this.dwell = o.dwell ?? 1.0; this.gap = o.gap ?? 0.75; this.spacing = o.spacing ?? 1.7;
+    this.trains = ps.map((p, id) => ({ id, p, dw: 0, hold: 0, late: 0 }));
+    this.cum = [0]; this.seg.forEach(s => this.cum.push(this.cum.at(-1) + s));
+  }
+  names() { return D_STOPS.slice(this.first, this.first + this.n); }
+  frac(p) {                                       // station index → 0..1 along the drawn line
+    const L = this.cum.at(-1);
+    if (p <= 0) return p * (this.seg[0] / L);
+    if (p >= this.n - 1) return 1 + (p - this.n + 1) * (this.seg.at(-1) / L);
+    const i = Math.floor(p); return (this.cum[i] + (p - i) * this.seg[i]) / L;
+  }
+  step(dt) {
+    const ts = [...this.trains].sort((a, b) => b.p - a.p);
+    ts.forEach((t, i) => {
+      if (t.late > 0) t.late -= dt;
+      if (t.dw > 0) { t.dw -= dt; return; }
+      const sl = t.p < 0 ? this.seg[0] : this.seg[Math.min(this.seg.length - 1, Math.floor(t.p))];
+      let np = t.p + this.v * dt / sl;
+      if (i > 0) np = Math.min(np, ts[i - 1].p - this.gap);
+      const next = Math.floor(t.p + 1e-9) + 1;
+      if (next >= 0 && t.p < next && np >= next) { np = next; t.dw = this.dwell + t.hold; if (t.hold) t.late = t.hold + 5; t.hold = 0; }
+      if (np > t.p) t.p = np;
+    });
+    for (const t of this.trains) {
+      if (t.p >= this.n - 1 && t.dw <= 0) {
+        const minP = Math.min(...this.trains.map(u => u.p));
+        t.p = Math.min(-0.6, minP - this.spacing); t.dw = 0; t.late = 0; t.hold = 0;
+      }
+    }
+  }
+  hold(t, secs) { if (t.dw > 0) { t.dw += secs; t.late = t.dw + 5; } else t.hold = secs; }
+}
+function drawTrack(c, sim, x0, x1, y, o = {}) {
+  const X = p => x0 + (x1 - x0) * sim.frac(p);
+  c.lineCap = 'round';
+  c.strokeStyle = TK.g2; c.lineWidth = 5;
+  c.beginPath(); c.moveTo(x0 - 30, y); c.lineTo(x1 + 30, y); c.stroke();
+  const names = sim.names();
+  c.font = `${o.fs || 14}px "IBM Plex Sans", Arial, sans-serif`; c.textAlign = 'center';
+  names.forEach((n, i) => {
+    const x = X(i);
+    c.fillStyle = TK.surface; c.strokeStyle = TK.g1; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(x, y, 7, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = o.hiStop === i ? TK.ink : TK.muted;
+    const alt = o.alternate && i % 2;
+    c.fillText(n, x, y + (alt ? 52 : 32));
+  });
+  return X;
+}
+function drawTrain(c, x, y, fill, w = 40, h = 18) {
+  c.fillStyle = fill; c.strokeStyle = TK.surface; c.lineWidth = 2.5;
+  rrect(c, x - w / 2, y - h / 2, w, h, 5); c.fill(); c.stroke();
+  c.fillStyle = TK.surface; c.globalAlpha = .55;
+  for (let k = -1; k <= 1; k++) c.fillRect(x + k * 11 - 4, y - 4, 8, 5);
+  c.globalAlpha = 1;
+}
+
+/* ---------- animation registry ---------- */
+const anims = {};
+let current = null, last = 0;
+function loop(now) {
+  const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
+  const a = anims[current];
+  if (a) a(dt, now);
+  if (!reduced) requestAnimationFrame(loop);
+}
+function kick() { if (reduced) { const a = anims[current]; if (a) a(0, performance.now()); } }
+
+/* title + thanks: whole D line */
+function lineStrip(id, seed) {
+  const sim = new Sim(0, 16, [-0.5, 1.8, 4.2, 6.4, 8.9, 11.3, 13.6], { v: .5, dwell: .9 });
+  sim.trains[seed].star = true;
+  for (let k = 0; k < 200; k++) sim.step(.05);
+  return dt => {
+    sim.step(dt);
+    const f = fit($(id)); if (!f) return; const [c, w, h] = f;
+    const y = h * .38;
+    const X = drawTrack(c, sim, 50, w - 50, y, { fs: 13, alternate: true });
+    sim.trains.forEach(t => { if (t.p > -0.7) drawTrain(c, X(t.p), y, t.star ? TK.primary : TK.secondary); });
+    c.textAlign = 'right'; c.fillStyle = TK.faint; c.font = '13px "IBM Plex Sans", Arial, sans-serif';
+    c.fillText('D line, northbound →', w - 20, h - 8);
+  };
+}
+anims.title = lineStrip('#cv-title', 3);
+anims.thanks = lineStrip('#cv-thanks', 2);
+
+/* ---------- 2 · problem ---------- */
+const BANDS = ['0–2', '2–5', '5–10', '10–20', '20–30'];
+const MTA = { mae: [36.1, 47.1, 64.8, 92.2, 125.9], bias: [26.4, 19.9, 12.6, -2.7, -26.0], w60: [86, 74, 61, 46, 36] };   // test week
+let pbSel = 4;
+(function problem() {
+  const host = $('#ch-problem');
+  const W = 640, H = 430, L = 50, R = 10, T = 30, B = 52, max = 140;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'MTA error by horizon: 35, 47, 64, 92, 126 seconds' }, host);
+  const y = v => T + (H - T - B) * (1 - v / max);
+  for (let t = 0; t <= max; t += 35) { el('line', { x1: L, x2: W - R, y1: y(t), y2: y(t), class: t ? 'gridl' : 'axis' }, svg); txt(svg, L - 10, y(t) + 5, t, { 'text-anchor': 'end' }); }
+  const bw = (W - L - R) / 5, w = 64;
+  const bars = MTA.mae.map((v, i) => {
+    const x = L + bw * i + (bw - w) / 2;
+    const p = el('path', { d: vbar(x, y(0), w, y(v)), style: 'fill:var(--secondary-2);cursor:pointer;transition:fill .2s' }, svg);
+    txt(svg, x + w / 2, y(v) - 9, Math.round(v), { 'text-anchor': 'middle', class: 'val' });
+    txt(svg, x + w / 2, H - B + 24, BANDS[i], { 'text-anchor': 'middle' });
+    const hit = el('rect', { x: L + bw * i, y: T, width: bw, height: H - T - B, fill: 'transparent', style: 'cursor:pointer' }, svg);
+    hit.addEventListener('click', () => setPb(i));
+    hit.addEventListener('mousemove', e => showTip(e, `${BANDS[i]} min ahead`, [['MTA error', v.toFixed(1) + ' s', '--secondary']]));
+    hit.addEventListener('mouseleave', hideTip);
+    return p;
+  });
+  txt(svg, L + (W - L - R) / 2, H - 6, 'minutes until the train arrives', { 'text-anchor': 'middle' });
+  const seg = $('#pb-seg');
+  BANDS.forEach((b, i) => { const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = b + ' min'; bt.onclick = () => setPb(i); seg.appendChild(bt); });
+  const ps = $('#pb-svg');
+  window.setPb = i => {
+    pbSel = i;
+    bars.forEach((b, j) => b.style.fill = j === i ? 'var(--secondary)' : 'var(--secondary-2)');
+    $$('button', seg).forEach((b, j) => b.setAttribute('aria-pressed', j === i));
+    const mae = MTA.mae[i], bias = -MTA.bias[i];      // real arrival minus the time shown (scorer's bias is shown minus real)
+    $('#pb-head').innerHTML = `A train <strong style="color:var(--ink)">${BANDS[i]} min</strong> away. Where it really arrives, compared with the moment the countdown shows:`;
+    $('#pb-mae').innerHTML = `±${Math.round(mae)}<small>s</small>`;
+    $('#pb-bias').innerHTML = `${Math.abs(Math.round(bias))}<small>s</small>`;
+    $('#pb-bias-l').textContent = bias > 0 ? 'later than shown, on average' : 'earlier than shown, on average';
+    $('#pb-w60').innerHTML = `${MTA.w60[i]}<small>%</small>`;
+    ps.innerHTML = '';
+    const X = s => 380 + s * 2.2;                       // ±160 s across the panel
+    el('rect', { x: X(-60), y: 92, width: X(60) - X(-60), height: 56, rx: 6, style: 'fill:var(--secondary-soft)' }, ps);
+    txt(ps, X(-60) + 8, 86, 'within 1 min', { style: 'fill:var(--secondary);font-size:13px;font-weight:600' });
+    el('line', { x1: 20, x2: 740, y1: 120, y2: 120, style: 'stroke:var(--line)', 'stroke-width': 2 }, ps);
+    for (let s = -150; s <= 150; s += 50) { el('line', { x1: X(s), x2: X(s), y1: 114, y2: 126, style: 'stroke:var(--line)', 'stroke-width': 2 }, ps); txt(ps, X(s), 150, (s > 0 ? '+' : s < 0 ? '−' : '') + Math.abs(s) + ' s', { 'text-anchor': 'middle', style: 'fill:var(--faint);font-size:14px' }); }
+    el('rect', { x: X(bias - mae), y: 108, width: X(bias + mae) - X(bias - mae), height: 24, rx: 12, style: 'fill:var(--secondary);opacity:.28' }, ps);
+    el('circle', { cx: X(bias), cy: 120, r: 9, style: 'fill:var(--secondary);stroke:var(--surface)', 'stroke-width': 3 }, ps);
+    el('line', { x1: X(0), x2: X(0), y1: 40, y2: 132, style: 'stroke:var(--ink)', 'stroke-width': 2.5 }, ps);
+    txt(ps, X(0), 32, 'countdown says "now"', { 'text-anchor': 'middle', style: 'fill:var(--ink);font-weight:600;font-size:15px' });
+    txt(ps, X(bias), 64, 'average real arrival', { 'text-anchor': bias > 30 ? 'start' : bias < -30 ? 'end' : 'middle', style: 'fill:var(--secondary);font-size:14px;font-weight:600' });
+    txt(ps, 740, 184, 'later →', { 'text-anchor': 'end', style: 'fill:var(--faint);font-size:13px' });
+    txt(ps, 20, 184, '← earlier', { style: 'fill:var(--faint);font-size:13px' });
+  };
+  setPb(4);
+})();
+
+/* ---------- 3 · feeds ticker ---------- */
+const FEEDS = ['1234567S', 'ACE', 'BDFM', 'G', 'JZ', 'NQRW', 'L', 'SIR'];
+(function feeds() {
+  const chips = $('#feed-chips');
+  FEEDS.forEach(f => { const s = document.createElement('span'); s.textContent = f; chips.appendChild(s); });
+  const lines = [['D', 'b-orange', '59 St', '125 St'], ['A', 'b-blue', '42 St', '59 St'], ['4', 'b-green', 'Grand Central', '86 St'], ['7', 'b-purple', 'Times Sq', '5 Av'],
+    ['N', 'b-yellow', '57 St', '49 St'], ['L', 'b-grey', '1 Av', '3 Av'], ['1', 'b-red', '96 St', '103 St'], ['G', 'b-lime', 'Court Sq', '21 St'], ['J', 'b-brown', 'Marcy Av', 'Hewes St'], ['F', 'b-orange', 'Jay St', 'York St']];
+  const STAT = ['STOPPED_AT', 'IN_TRANSIT_TO', 'INCOMING_AT'];
+  const tk = $('#ticker');
+  let clock = 14 * 3600 + 2 * 60 + 10, acc = 8, n = 0;
+  const hms = s => [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(v => String(v).padStart(2, '0')).join(':');
+  function poll() {
+    clock += 30;
+    $$('span', chips).forEach((s, i) => { s.classList.add('hot'); setTimeout(() => s.classList.remove('hot'), 250 + i * 70); });
+    for (let k = 0; k < 3; k++) {
+      const [r, cls, a, b] = lines[(n++ * 7) % lines.length];
+      const vp = (n % 2) === 0;
+      const m = document.createElement('div'); m.className = 'msg';
+      m.innerHTML = vp
+        ? `<span class="k v">POSITION</span><span class="bullet ${cls}">${r}</span><span>${STAT[n % 3]} ${b}</span>`
+        : `<span class="k">TRIP UPDATE</span><span class="bullet ${cls}">${r}</span><span>arrives ${b} at ${hms(clock + 60 + (n * 37) % 240)}</span>`;
+      chips.after(m);
+    }
+    $$('.msg', tk).slice(10).forEach(m => m.remove());
+  }
+  for (let k = 0; k < 3; k++) poll();
+  let held = false;
+  tk.addEventListener('mouseenter', () => held = true);
+  tk.addEventListener('mouseleave', () => held = false);
+  anims.feeds = dt => { if (held) return; acc -= dt; if (acc <= 0) { acc = 8; poll(); } };
+})();
+const DIVTXT = {
+  num: `<h3>Numbered lines</h3><p class="small">1 to 7 and the 42 St shuttle. Train positions come from the signal system along the track; the 7 has modern signals (CBTC) that track trains continuously.</p>`,
+  let: `<h3>Lettered lines</h3><p class="small">A to Z and the Franklin Av and Rockaway Park shuttles. Positions are reported mostly at stations, so between stations the feed knows little; the L has CBTC.</p>`,
+};
+function setDiv(d) {
+  $('#div-num').setAttribute('aria-pressed', d === 'num'); $('#div-let').setAttribute('aria-pressed', d === 'let');
+  $$('#bullets .bullet').forEach(b => b.classList.toggle('dim', b.dataset.d !== d));
+  $('#div-text').innerHTML = DIVTXT[d];
+}
+$('#div-num').onclick = () => setDiv('num'); $('#div-let').onclick = () => setDiv('let');
+setDiv('num');
+
+/* ---------- 4 · data flow ---------- */
+(function flow() {
+  const svg = $('#flow-svg');
+  const nodes = {
+    feeds: [4, 45, 'MTA live feeds', '8 feeds · every 30 s', 's'],
+    vm: [300, 4, 'Cloud VM', 'main recorder', 's'],
+    pc: [300, 94, 'Home PC', 'backup recorder', 's'],
+    lab: [596, 49, 'Arrival labels', 'first STOPPED_AT', 'p'],
+    hist: [4, 210, 'subwaydata.nyc', '6 months of history', 'n'],
+    corr: [596, 210, 'Correction', 'per-station offset', 'n'],
+    rows: [892, 130, 'Feature rows', 'history · train · val · test', 'p'],
+    mod: [1188, 130, 'Models', 'B2 · M1 · M2a · M2b', 'p'],
+  };
+  const bw = 230, bh = 76;
+  const edges = [['feeds', 'vm'], ['feeds', 'pc'], ['vm', 'lab'], ['pc', 'lab'], ['lab', 'rows'], ['hist', 'corr'], ['lab', 'corr'], ['corr', 'rows'], ['rows', 'mod']];
+  const defs = el('defs', {}, svg);
+  edges.forEach(([a, b], i) => {
+    const A = nodes[a], B = nodes[b];
+    let x1 = A[0] + bw, y1 = A[1] + bh / 2, x2 = B[0], y2 = B[1] + bh / 2;
+    if (a === 'lab' && b === 'corr') { x1 = A[0] + bw / 2; y1 = A[1] + bh; x2 = B[0] + bw / 2; y2 = B[1]; }
+    if (b === 'mod') { x2 = B[0]; }
+    const d = (a === 'lab' && b === 'corr') ? `M${x1},${y1}L${x2},${y2}` : `M${x1},${y1}C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`;
+    el('path', { id: 'fe' + i, d, fill: 'none', style: 'stroke:var(--line)', 'stroke-width': 3 }, defs.parentNode);
+    if (!reduced) for (let k = 0; k < 2; k++) {
+      const dot = el('circle', { r: 5, style: `fill:var(${a === 'hist' || a === 'corr' ? '--g1' : a === 'feeds' || a === 'vm' || a === 'pc' ? '--secondary' : '--primary'})` }, svg);
+      const am = el('animateMotion', { dur: (2.4 + (i % 3) * .4) + 's', repeatCount: 'indefinite', begin: -(k * 1.2 + i * .15 + 0.01) + 's' }, dot);
+      el('mpath', { href: '#fe' + i }, am);
+    }
+  });
+  Object.values(nodes).forEach(([x, y, t, s, kind]) => {
+    el('rect', { x, y, width: bw, height: bh, rx: 12, style: `fill:var(--surface);stroke:var(${kind === 'p' ? '--primary' : kind === 's' ? '--secondary' : '--g1'})`, 'stroke-width': 2 }, svg);
+    txt(svg, x + 18, y + 30, t, { style: 'fill:var(--ink);font:600 20px "IBM Plex Sans Condensed",Arial,sans-serif' });
+    txt(svg, x + 18, y + 54, s, { style: 'fill:var(--muted);font:15px "IBM Plex Sans",Arial,sans-serif' });
+  });
+})();
+
+/* ---------- 5 · arrival animation ---------- */
+let arrGap = 30;
+(function arrival() {
+  let t0 = 0;
+  anims.arrival = (dt, now) => {
+    const f = fit($('#cv-arrival')); if (!f) return; const [c, w, h] = f;
+    const L = 60, R = w - 60, span = 170;
+    const X = s => L + (R - L) * s / span;
+    const tStop = 45, tLeave = tStop + 28, tHist = tStop + arrGap;
+    if (!t0) t0 = now;
+    const s = reduced ? 120 : (((now - t0) / 11000) % 1) * (span + 20);
+    const yT = h * .3, yA = h * .68;
+    // platform
+    c.fillStyle = TK.grid; rrect(c, X(tStop) - 80, yT - 42, 160, 16, 4); c.fill();
+    c.fillStyle = TK.muted; c.font = '600 15px "IBM Plex Sans", Arial'; c.textAlign = 'center'; c.fillText('PLATFORM', X(tStop), yT - 52);
+    c.strokeStyle = TK.g2; c.lineWidth = 5; c.beginPath(); c.moveTo(L - 40, yT); c.lineTo(R + 40, yT); c.stroke();
+    let pos = s < tStop ? s : s < tLeave ? tStop : tStop + (s - tLeave) * 1.8;
+    if (pos < span + 30) drawTrain(c, X(pos), yT, TK.primary, 110, 26);
+    // time axis
+    c.strokeStyle = TK.line; c.lineWidth = 3; c.beginPath(); c.moveTo(L, yA); c.lineTo(R, yA); c.stroke();
+    c.strokeStyle = TK.faint; c.lineWidth = 1.5; c.setLineDash([4, 5]); c.beginPath(); c.moveTo(X(Math.min(s, span)), yT + 24); c.lineTo(X(Math.min(s, span)), yA + 12); c.stroke(); c.setLineDash([]);
+    const ev = [[0, 'IN_TRANSIT_TO', 'approaching', TK.g1], [tStop, 'STOPPED_AT', 'our arrival time', TK.primary], [tHist, 'stop leaves the feed', "history's time", TK.secondary]];
+    ev.forEach(([t, a, b, col], i) => {
+      const on = s >= t;
+      c.beginPath(); c.arc(X(t), yA, 11, 0, Math.PI * 2); c.fillStyle = on ? col : TK.surface; c.fill(); c.lineWidth = 3; c.strokeStyle = col; c.stroke();
+      const xx = X(t) + (i === 2 && arrGap < 50 ? 60 : 0);
+      c.textAlign = i === 0 ? 'left' : 'center';
+      c.fillStyle = TK.ink; c.font = '600 18px "IBM Plex Mono", monospace'; c.fillText(a, i === 0 ? X(t) - 10 : xx, yA + 42);
+      c.fillStyle = TK.muted; c.font = '16px "IBM Plex Sans", Arial'; c.fillText(b, i === 0 ? X(t) - 10 : xx, yA + 64);
+    });
+    c.strokeStyle = TK.secondary; c.lineWidth = 2.5; c.beginPath(); c.moveTo(X(tStop), yA - 22); c.lineTo(X(tStop), yA - 32); c.lineTo(X(tHist), yA - 32); c.lineTo(X(tHist), yA - 22); c.stroke();
+    c.fillStyle = TK.secondary; c.font = '700 22px "IBM Plex Sans Condensed", Arial'; c.textAlign = 'center'; c.fillText(`+${arrGap} s`, (X(tStop) + X(tHist)) / 2, yA - 42);
+    c.fillStyle = TK.faint; c.font = '14px "IBM Plex Sans", Arial'; c.textAlign = 'right'; c.fillText('time →', R, yA + 92);
+  };
+  function setArr(d) { arrGap = d === 'num' ? 30 : 77; $('#arr-num').setAttribute('aria-pressed', d === 'num'); $('#arr-let').setAttribute('aria-pressed', d === 'let'); kick(); }
+  $('#arr-num').onclick = () => setArr('num'); $('#arr-let').onclick = () => setArr('let');
+})();
+
+/* ---------- 6 · calendar ---------- */
+(function cal() {
+  const host = $('#cal');
+  host.innerHTML = '<div></div>' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div class="wd">${d}</div>`).join('');
+  const weeks = [
+    ['History', 'var(--g2)', [['Oct 25', 'h'], ['26', 'h'], ['27', 'h'], ['28', 'h'], ['29', 'h'], ['30', 'h'], ['Oct 31', 'tr']]],
+    ['Train week', 'var(--primary)', [1, 2, 3, 4, 5, 6, 7].map(d => [d === 1 ? 'Nov 1' : d, 'tr'])],
+    ['Validation', 'var(--secondary-2)', [8, 9, 10, 11, 12, 13, 14].map(d => [d, 'va', d === 11 ? 'Veterans Day' : ''])],
+    ['Test week', 'var(--secondary)', [15, 16, 17, 18, 19, 20, 21].map(d => [d, 'te', d === 15 ? 'locked' : ''])],
+    ['After', 'var(--g1)', [22, 23, 24, 25, 26, 27, 28].map(d => [d, 'x', d === 26 ? 'Thanksgiving' : ''])],
+  ];
+  weeks.forEach(([lab, col, days]) => {
+    host.insertAdjacentHTML('beforeend', `<div class="lab"><span class="key" style="background:${col}"></span>${lab}</div>`);
+    days.forEach(([d, k, n]) => host.insertAdjacentHTML('beforeend', `<div class="d ${k}"><span>${d}</span><i>${n || ''}</i></div>`));
+  });
+})();
+
+/* ---------- 7 · task ---------- */
+(function task() {
+  const sim = new Sim(4, 10, [0.2], { v: .38, dwell: 1.3, spacing: 9 });
+  let lastAnchor = -9;
+  const rows = $('#task-rows');
+  const fmt = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  function rebuild(anchor) {
+    const names = sim.names();
+    const tA = 14 * 3600 + 2 * 60 + 10 + anchor * 150;           // example clock time at the anchor
+    const hms = s => [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.round(s) % 60].map(v => String(v).padStart(2, '0')).join(':');
+    $('#task-cap').innerHTML = `Rows made at this moment (example numbers). Anchor: <strong style="color:var(--primary)">${names[anchor]}</strong>, reached at ${hms(tA)}`;
+    let html = '<div class="r h"><span>Target stop</span><span>base</span><span>ŷ</span><span>Prediction</span></div>';
+    let acc = 0;
+    for (let j = anchor + 1; j < names.length && j <= anchor + 5; j++) {
+      acc += sim.seg[j - 1] * 120 + 25;
+      if (acc > 1800) break;
+      const yh = ((j * 37 + anchor * 11) % 70) - 20;
+      html += `<div class="r"><span>${names[j]}</span><span>${fmt(acc)}</span><span class="yh">${yh >= 0 ? '+' : '−'}${Math.abs(yh)} s</span><span>${hms(tA + acc + yh)}</span></div>`;
+    }
+    rows.innerHTML = html;
+  }
+  anims.task = dt => {
+    sim.step(dt);
+    const t = sim.trains[0];
+    const anchor = Math.max(0, Math.floor(t.p + 1e-9));
+    if (anchor !== lastAnchor && t.p >= 0) { lastAnchor = anchor; rebuild(Math.min(anchor, sim.n - 2)); }
+    const f = fit($('#cv-task')); if (!f) return; const [c, w, h] = f;
+    const y = h * .45, x0 = 60, x1 = w - 60;
+    const X = p => x0 + (x1 - x0) * sim.frac(p);
+    // known (past) and unknown (future)
+    c.lineCap = 'round';
+    c.strokeStyle = TK.primary; c.lineWidth = 6; c.beginPath(); c.moveTo(x0 - 30, y); c.lineTo(X(Math.max(t.p, 0)), y); c.stroke();
+    c.strokeStyle = TK.g2; c.setLineDash([2, 10]); c.lineWidth = 5; c.beginPath(); c.moveTo(X(Math.max(t.p, 0)), y); c.lineTo(x1 + 30, y); c.stroke(); c.setLineDash([]);
+    const names = sim.names();
+    c.textAlign = 'center';
+    names.forEach((n, i) => {
+      const x = X(i), past = i <= anchor && t.p >= 0;
+      const target = i > anchor && i <= anchor + 5;
+      c.beginPath(); c.arc(x, y, i === anchor ? 10 : 7, 0, Math.PI * 2);
+      c.fillStyle = i === anchor ? TK.primary : TK.surface; c.fill();
+      c.lineWidth = 2.5; c.strokeStyle = past ? TK.primary : target ? TK.secondary : TK.g2; c.stroke();
+      c.font = `${i === anchor ? '600 ' : ''}15px "IBM Plex Sans", Arial`;
+      c.fillStyle = i === anchor ? TK.primary : target ? TK.ink : TK.faint;
+      c.fillText(n, x, y + 34 + (i % 2) * 20);
+      if (i === anchor) { c.font = '600 13px "IBM Plex Sans", Arial'; c.fillText('ANCHOR', x, y - 44); }
+    });
+    drawTrain(c, X(t.p), y, TK.primary, 50, 20);
+    c.font = '600 15px "IBM Plex Sans", Arial'; c.textAlign = 'left';
+    c.fillStyle = TK.primary; c.fillText('known at moment p', 20, 22);
+    c.fillStyle = TK.muted; c.textAlign = 'right'; c.fillText('not known yet: what we predict', w - 20, 22);
+  };
+})();
+
+/* ---------- 8 · baseline mini visuals ---------- */
+(function baselines() {
+  const b0 = $('#b0-svg');
+  el('rect', { x: 130, y: 25, width: 140, height: 100, rx: 12, style: 'fill:var(--secondary)' }, b0);
+  txt(b0, 200, 84, '?', { 'text-anchor': 'middle', style: 'fill:var(--surface);font:700 46px "IBM Plex Sans Condensed",Arial' });
+  el('line', { x1: 30, x2: 126, y1: 75, y2: 75, style: 'stroke:var(--g1)', 'stroke-width': 2 }, b0);
+  txt(b0, 30, 66, 'train positions', { 'text-anchor': 'start', style: 'fill:var(--muted);font-size:14px' });
+  txt(b0, 200, 145, 'method not published', { 'text-anchor': 'middle', style: 'fill:var(--faint);font-size:13px' });
+  el('line', { x1: 274, x2: 360, y1: 75, y2: 75, style: 'stroke:var(--secondary)', 'stroke-width': 2 }, b0);
+  txt(b0, 300, 66, '"4 min"', { style: 'fill:var(--ink);font-size:15px;font-weight:600' });
+
+  const b1 = $('#b1-svg');
+  const hist = [2, 5, 11, 19, 24, 20, 14, 9, 6, 4, 3, 2, 2, 1];
+  hist.forEach((v, i) => el('path', { d: vbar(30 + i * 25, 125, 20, 125 - v * 4), style: `fill:var(${i === 4 ? '--g3' : '--g2'})` }, b1));
+  el('line', { x1: 30, x2: 380, y1: 125, y2: 125, style: 'stroke:var(--line)', 'stroke-width': 2 }, b1);
+  txt(b1, 140, 18, 'median', { 'text-anchor': 'middle', style: 'fill:var(--ink);font-size:14px;font-weight:600' });
+  txt(b1, 205, 145, 'past travel times, one segment', { 'text-anchor': 'middle', style: 'fill:var(--faint);font-size:13px' });
+
+  const b2 = $('#b2-svg');
+  for (let k = 0; k < 5; k++) {
+    const x = 40 + k * 78, s = 1 - k * .12;
+    el('line', { x1: x, x2: x - 18 * s, y1: 40, y2: 75, style: 'stroke:var(--primary-2)', 'stroke-width': 2 }, b2);
+    el('line', { x1: x, x2: x + 18 * s, y1: 40, y2: 75, style: 'stroke:var(--primary-2)', 'stroke-width': 2 }, b2);
+    [[x, 40], [x - 18 * s, 75], [x + 18 * s, 75]].forEach(([cx, cy]) => el('circle', { cx, cy, r: 6, style: 'fill:var(--primary)' }, b2));
+    if (k < 4) txt(b2, x + 39, 62, '+', { 'text-anchor': 'middle', style: 'fill:var(--muted);font-size:20px' });
+    el('path', { d: vbar(x - 10, 135, 20, 135 - 34 * Math.pow(.62, k)), style: 'fill:var(--primary-3)' }, b2);
+  }
+  txt(b2, 200, 18, 'each tree corrects the rest', { 'text-anchor': 'middle', style: 'fill:var(--ink);font-size:14px;font-weight:600' });
+  txt(b2, 200, 152, 'error left after each tree', { 'text-anchor': 'middle', style: 'fill:var(--faint);font-size:13px' });
+})();
+
+/* ---------- 9 · M1 diagram (animated) ---------- */
+(function m1() {
+  const svg = $('#m1-svg');
+  const cells = 8, x0 = 30, dx = 104, yIn = 380, yL = 270;
+  const box = (x, y, w, h, t, kind, sub) => {
+    el('rect', { x, y, width: w, height: h, rx: 10, style: `fill:var(${kind === 'p' ? '--primary' : '--surface'});stroke:var(${kind === 's' ? '--secondary' : kind === 'p' ? '--primary' : '--g1'})`, 'stroke-width': 2 }, svg);
+    txt(svg, x + w / 2, y + h / 2 + (sub ? -2 : 6), t, { 'text-anchor': 'middle', style: `fill:var(${kind === 'p' ? '--on-primary' : '--ink'});font:600 18px "IBM Plex Sans",Arial` });
+    if (sub) txt(svg, x + w / 2, y + h / 2 + 18, sub, { 'text-anchor': 'middle', style: `fill:var(${kind === 'p' ? '--on-primary' : '--muted'});font-size:13px` });
+  };
+  const lstm = [];
+  for (let i = 0; i < cells; i++) {
+    const x = x0 + i * dx;
+    box(x, yIn - 22, 80, 40, 'sd' + (cells - i), 'n');
+    el('line', { x1: x + 40, x2: x + 40, y1: yIn - 24, y2: yL + 26, style: 'stroke:var(--line)', 'stroke-width': 2 }, svg);
+    const r = el('rect', { x, y: yL - 24, width: 80, height: 48, rx: 10, style: 'fill:var(--secondary-soft);stroke:var(--secondary)', 'stroke-width': 2 }, svg);
+    txt(svg, x + 40, yL + 6, 'LSTM', { 'text-anchor': 'middle', style: 'fill:var(--secondary);font:600 16px "IBM Plex Sans",Arial' });
+    lstm.push(r);
+    if (i < cells - 1) el('line', { x1: x + 80, x2: x + dx, y1: yL, y2: yL, style: 'stroke:var(--secondary)', 'stroke-width': 2 }, svg);
+  }
+  txt(svg, x0, yIn + 40, 'delay on each of the last 8 segments, oldest first', { style: 'fill:var(--faint);font-size:14px' });
+  const xl = x0 + (cells - 1) * dx + 40;
+  el('path', { d: `M${xl},${yL - 24}V200H560`, fill: 'none', style: 'stroke:var(--secondary)', 'stroke-width': 2 }, svg);
+  box(30, 120, 220, 60, 'Other features', 'n', '+ missing flags');
+  box(270, 120, 220, 60, 'Embeddings', 'n', 'line (+ target stop)');
+  el('path', { d: 'M140,180V200H560M380,180V200', fill: 'none', style: 'stroke:var(--g1)', 'stroke-width': 2 }, svg);
+  box(560, 170, 300, 60, 'MLP', 's', 'batch norm · dropout');
+  el('line', { x1: 710, x2: 710, y1: 170, y2: 100, style: 'stroke:var(--primary)', 'stroke-width': 2 }, svg);
+  box(600, 40, 220, 60, 'ŷ', 'p', 'correction, seconds');
+  const pulse = el('circle', { r: 9, style: 'fill:var(--primary)', opacity: 0 }, svg);
+  let ph = 0;
+  anims.m1 = dt => {
+    ph = (ph + dt / 3.2) % 1;
+    const k = Math.min(cells - 1, Math.floor(ph * cells * 1.25));
+    lstm.forEach((r, i) => r.style.fill = i === k && ph < .8 ? 'var(--primary-soft)' : 'var(--secondary-soft)');
+    if (ph < .8) { pulse.setAttribute('cx', x0 + 40 + (ph / .8) * (cells - 1) * dx); pulse.setAttribute('cy', yL); pulse.setAttribute('opacity', 1); }
+    else pulse.setAttribute('opacity', 0);
+  };
+})();
+
+/* ---------- 10 · line-wide simulation ---------- */
+(function linewide() {
+  const sim = new Sim(1, 12, [-0.4, 1.0, 2.7, 4.6, 6.2, 7.9, 9.6], { v: .4, dwell: 1.1, gap: .8, spacing: 1.8 });
+  for (let k = 0; k < 60; k++) sim.step(.05);
+  let query = sim.trains[1], all = true, paused = false, hits = [];
+  const cv = $('#cv-line');
+  function ahead(t) { return sim.trains.filter(u => u.p > t.p).sort((a, b) => a.p - b.p); }
+  function updateText() {
+    const late = sim.trains.filter(u => u.late > 0 && u.p > query.p);
+    const firstAhead = ahead(query)[0];
+    let s;
+    if (all) s = late.length
+      ? `<strong>Line-wide (M2a, M2b):</strong> the predicted train sees the held train ${late[0] === firstAhead ? 'right ahead' : 'several trains ahead'} and the queue forming behind it, before the delay reaches it.`
+      : `<strong>Line-wide (M2a, M2b):</strong> the predicted train sees every train on the line. Arcs show what it can look at (illustration, not real attention weights). Try holding a train.`;
+    else s = late.length && late[0] !== firstAhead
+      ? `<strong>Per-train (B2, M1):</strong> only its own train and the one directly ahead. <strong>The held train further up is invisible</strong>, so the delay is a surprise.`
+      : `<strong>Per-train (B2, M1):</strong> the model sees only its own train and the one directly ahead.`;
+    $('#lw-text').innerHTML = s;
+  }
+  let textAcc = 0;
+  anims.linewide = dt => {
+    if (!paused) sim.step(dt);
+    if (query.p < -0.5 || query.p > sim.n - 1.05) {            // query left the screen: pick the train furthest back that is visible
+      const vis = sim.trains.filter(u => u.p >= 0 && u.p < sim.n - 2).sort((a, b) => a.p - b.p);
+      if (vis.length) query = vis[0];
+    }
+    textAcc -= dt; if (textAcc <= 0) { textAcc = .5; updateText(); }
+    const f = fit(cv); if (!f) return; const [c, w, h] = f;
+    const y = h * .7, x0 = 60, x1 = w - 60;
+    const X = drawTrack(c, sim, x0, x1, y, { fs: 15, alternate: true });
+    const ah = ahead(query)[0];
+    const visible = t => all || t === query || t === ah;
+    if (all) {
+      sim.trains.forEach(t => {
+        if (t === query || t.p < -0.6) return;
+        const xa = X(query.p), xb = X(t.p), dist = Math.abs(t.p - query.p);
+        const wgt = t.late > 0 ? 1 : Math.max(.12, 1 - dist / 7) * .55;
+        const hh = Math.min(h * .58, 40 + Math.abs(xb - xa) * .3);
+        c.strokeStyle = TK.primary; c.globalAlpha = .2 + wgt * .7; c.lineWidth = 1 + wgt * 5;
+        c.beginPath(); c.moveTo(xa, y - 16); c.quadraticCurveTo((xa + xb) / 2, y - 16 - hh, xb, y - 16); c.stroke();
+      });
+      c.globalAlpha = 1;
+    } else if (ah) {
+      const xa = X(query.p), xb = X(ah.p);
+      c.strokeStyle = TK.primary; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(xa, y - 16); c.quadraticCurveTo((xa + xb) / 2, y - 80, xb, y - 16); c.stroke();
+    }
+    hits = [];
+    sim.trains.forEach(t => {
+      if (t.p < -0.7) return;
+      const x = X(t.p);
+      c.globalAlpha = visible(t) ? 1 : .15;
+      drawTrain(c, x, y, t === query ? TK.primary : t.late > 0 ? TK.secondary : TK.g1, 46, 20);
+      c.globalAlpha = 1;
+      c.textAlign = 'center'; c.font = '600 14px "IBM Plex Sans", Arial';
+      if (t === query) { c.fillStyle = TK.primary; c.fillText('predicting', x, y - 22); }
+      else if (t.late > 0 && visible(t)) { c.fillStyle = TK.secondary; c.fillText(t.dw > 0 ? 'held' : 'running late', x, y - 22); }
+      hits.push([t, x, y]);
+    });
+  };
+  cv.addEventListener('click', e => {
+    const r = cv.getBoundingClientRect(), k = cv.offsetWidth / r.width;
+    const px = (e.clientX - r.left) * k, py = (e.clientY - r.top) * k;
+    let best = null, bd = 40;
+    hits.forEach(([t, x, y]) => { const d = Math.hypot(px - x, (py - y) * 1.5); if (d < bd) { bd = d; best = t; } });
+    if (best) { query = best; updateText(); kick(); }
+  });
+  $('#lw-hold').onclick = () => {
+    const a = ahead(query).filter(u => u.p < sim.n - 2);
+    const t = a[Math.min(a.length - 1, 2)] || a[0];
+    if (t) { sim.hold(t, 8); updateText(); }
+  };
+  $('#lw-pause').onclick = () => { paused = !paused; $('#lw-pause').textContent = paused ? 'Play' : 'Pause'; };
+  const setAll = v => { all = v; $('#lw-all').setAttribute('aria-pressed', v); $('#lw-one').setAttribute('aria-pressed', !v); updateText(); kick(); };
+  $('#lw-one').onclick = () => setAll(false); $('#lw-all').onclick = () => setAll(true);
+  updateText();
+})();
+
+/* ---------- 11 · M2a vs M2b ---------- */
+(function m2() {
+  const xs = [60, 164, 268, 372, 476, 580], Q = 1, Y = 110;
+  function base(svg, col) {
+    const r = xs.map((x, i) => {
+      const b = el('rect', { x: x - 42, y: Y - 22, width: 84, height: 44, rx: 10, style: `fill:var(${i === Q ? col : '--surface'});stroke:var(${i === Q ? col : '--g1'})`, 'stroke-width': 2 }, svg);
+      txt(svg, x, Y + 6, i === Q ? 'predict' : 'train ' + (i + 1), { 'text-anchor': 'middle', style: `fill:var(${i === Q ? '--on-primary' : '--ink'});font:600 15px "IBM Plex Sans",Arial` });
+      return b;
+    });
+    txt(svg, 620, 200, 'route order →', { 'text-anchor': 'end', style: 'fill:var(--faint);font-size:13px' });
+    txt(svg, xs[5], Y - 34, 'late', { 'text-anchor': 'middle', style: 'fill:var(--secondary);font:600 14px "IBM Plex Sans",Arial' });
+    return r;
+  }
+  const a = $('#m2a-svg'), b = $('#m2b-svg');
+  const ra = base(a, '--secondary'), rb = base(b, '--primary');
+  [ra, rb].forEach(r => r[5].style.stroke = 'var(--secondary)');
+  for (let i = 0; i < xs.length - 1; i++) {
+    el('path', { d: `M${xs[i] + 44},${Y - 8}H${xs[i + 1] - 46}`, style: 'stroke:var(--secondary-2)', 'stroke-width': 2 }, a);
+    el('path', { d: `M${xs[i + 1] - 44},${Y + 8}H${xs[i] + 46}`, style: 'stroke:var(--secondary-2)', 'stroke-width': 2 }, a);
+  }
+  const arcs = xs.map((x, i) => i === Q ? null : el('path', { d: `M${xs[Q]},${Y - 24}Q${(x + xs[Q]) / 2},${Y - 24 - 18 - Math.abs(x - xs[Q]) * .22} ${x},${Y - 24}`, fill: 'none', style: 'stroke:var(--primary)', 'stroke-width': 2, opacity: .25 }, b));
+  const stepA = txt(a, 20, 190, '', { style: 'fill:var(--ink);font:600 16px "IBM Plex Sans",Arial' });
+  const stepB = txt(b, 20, 190, '', { style: 'fill:var(--ink);font:600 16px "IBM Plex Sans",Arial' });
+  const dot = el('circle', { r: 8, style: 'fill:var(--secondary)' }, a);
+  let ph = 0;
+  anims.m2 = dt => {
+    ph = (ph + dt / 5) % 1;
+    // BiLSTM: news from the late train (index 5) walks back one train per step to the predicted train (index 1)
+    const steps = 5 - Q, k = Math.min(steps, Math.floor(ph * (steps + 1.5)));
+    const pos = 5 - k;
+    dot.setAttribute('cx', xs[pos]); dot.setAttribute('cy', Y + 8 + 22);
+    ra.forEach((r, i) => { if (i !== Q && i !== 5) r.style.fill = i >= pos && i < 5 ? 'var(--secondary-soft)' : 'var(--surface)'; });
+    ra[Q].style.opacity = pos === Q ? 1 : .55;
+    stepA.textContent = `step ${k} of ${steps}: ${pos === Q ? 'the delay reaches the predicted train' : 'passing train ' + (pos + 1)}`;
+    // transformer: all arcs light together in one step
+    const on = ph % 0.5 < 0.28;
+    arcs.forEach((p, i) => p && p.setAttribute('opacity', on ? (i === 5 ? 1 : .55) : .2));
+    arcs[5] && arcs[5].setAttribute('stroke-width', on ? 5 : 2);
+    stepB.textContent = on ? 'step 1 of 1: every train is read at once' : 'step 1 of 1';
+  };
+})();
+
+/* ---------- charts ---------- */
+function lineChart(host, xs, series, o) {
+  const W = o.w || 680, H = o.h || 380, L = 56, R = o.r || 80, T = 20, B = 56;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.label }, host);
+  const x = i => L + (W - L - R) * i / (xs.length - 1);
+  const y = v => T + (H - T - B) * (1 - (v - o.min) / (o.max - o.min));
+  for (let t = o.min; t <= o.max; t += o.step) { el('line', { x1: L, x2: W - R, y1: y(t), y2: y(t), class: t === o.min ? 'axis' : 'gridl' }, svg); txt(svg, L - 10, y(t) + 5, t, { 'text-anchor': 'end' }); }
+  xs.forEach((s, i) => txt(svg, x(i), H - B + 24, s, { 'text-anchor': 'middle' }));
+  if (o.xlabel) txt(svg, L + (W - L - R) / 2, H - 6, o.xlabel, { 'text-anchor': 'middle' });
+  if (o.decorate) o.decorate(svg, x, y, T, H - B);
+  const cross = el('line', { y1: T, y2: H - B, class: 'axis', visibility: 'hidden' }, svg);
+  series.forEach(s => {
+    let d = '', pen = false;
+    s.v.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + x(i) + ',' + y(v); pen = true; });
+    el('path', { d, fill: 'none', style: `stroke:var(${s.c})`, 'stroke-width': s.wd || 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+    s.v.forEach((v, i) => v != null && el('circle', { cx: x(i), cy: y(v), r: s.r || 5, style: `fill:var(${s.c});stroke:var(--surface)`, 'stroke-width': 2.5 }, svg));
+    const li = s.v.length - 1;
+    if (s.end && s.v[li] != null) txt(svg, x(li) + 12, y(s.v[li]) + 5 + (s.dy || 0), s.end, { class: 'lbl' });
+  });
+  const hit = el('rect', { x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent' }, svg);
+  hit.addEventListener('mousemove', e => {
+    const box = svg.getBoundingClientRect(), px = (e.clientX - box.left) * W / box.width;
+    const i = Math.max(0, Math.min(xs.length - 1, Math.round((px - L) / (W - L - R) * (xs.length - 1))));
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+    showTip(e, o.tipTitle(i), series.filter(s => s.v[i] != null).map(s => [s.name, s.v[i].toFixed(1) + ' s', s.c]));
+  });
+  hit.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+}
+lineChart($('#ch-bands'), BANDS, [
+  { name: 'B1 typical times', c: '--g2', v: [24.9, 36.9, 56.2, 89.1, 131.6], end: 'B1', dy: -6 },
+  { name: 'MTA', c: '--secondary', v: MTA.mae, end: 'MTA', dy: 8 },
+  { name: 'B2 trees', c: '--g3', v: [16.5, 27.0, 43.2, 70.2, 95.1], end: 'B2', dy: -8 },
+  { name: 'M2b transformer', c: '--primary-2', v: [16.1, 25.9, 41.0, 65.5, 88.3], end: 'M2b', dy: -3 },
+  { name: 'M2a BiLSTM', c: '--primary', v: [15.5, 25.4, 40.2, 64.4, 86.7], end: 'M2a', dy: 17 },
+], { min: 0, max: 140, step: 35, h: 340, r: 60, label: 'Error by horizon', xlabel: 'minutes ahead', tipTitle: i => `${BANDS[i]} min ahead` });
+
+/* results: bars per horizon */
+(function results() {
+  const MODELS = [
+    ['MTA (B0)', '--secondary'], ['B1 typical times', '--g2'], ['B2 trees', '--g3'], ['M1 LSTM', '--primary-3'],
+    ['M1 + stop', '--primary-3'], ['M2b transformer, 5 seeds', '--primary-2'], ['M2a BiLSTM, 5 seeds', '--primary'],
+  ];
+  const DATA = {
+    // test week, score.py test (Nov 29). order: MTA, B1, B2, M1, M1 + stop, M2b, M2a
+    all:     [84.6, 81.0, 60.9, 59.1, 58.1, 57.0, 55.9],
+    '0–2':   [36.1, 24.9, 16.5, 16.0, 15.5, 16.1, 15.5],
+    '2–5':   [47.1, 36.9, 27.0, 26.2, 25.6, 25.9, 25.4],
+    '5–10':  [64.8, 56.2, 43.2, 42.0, 41.1, 41.0, 40.2],
+    '10–20': [92.2, 89.1, 70.2, 68.3, 67.0, 65.5, 64.4],
+    '20–30': [125.9, 131.6, 95.1, 92.3, 90.9, 88.3, 86.7],
+  };
+  const keys = ['all', ...BANDS];
+  const seg = $('#rs-seg');
+  keys.forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.textContent = k === 'all' ? 'All' : k; b.onclick = () => draw(k); seg.appendChild(b); });
+  const host = $('#ch-overall');
+  function draw(k) {
+    $$('button', seg).forEach((b, i) => b.setAttribute('aria-pressed', keys[i] === k));
+    const vals = DATA[k], max = Math.ceil(Math.max(...vals.filter(v => v != null)) / 30) * 30;
+    const missing = vals.some(v => v == null);
+    $('#rs-sub').textContent = (k === 'all' ? 'All horizons' : `${k} min ahead`) + ' · mean absolute error, seconds' + (missing ? ' · deep models by band: pending' : '');
+    host.innerHTML = '';
+    const W = 680, rh = 38, T = 4, L = 220, R = 70, H = T + MODELS.length * rh + 30;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Error by model' }, host);
+    const x = v => L + (W - L - R) * v / max;
+    for (let t = 0; t <= max; t += 30) { el('line', { x1: x(t), x2: x(t), y1: T, y2: T + MODELS.length * rh, class: t ? 'gridl' : 'axis' }, svg); txt(svg, x(t), T + MODELS.length * rh + 22, t, { 'text-anchor': 'middle' }); }
+    MODELS.forEach(([n, c], i) => {
+      const v = vals[i], yy = T + i * rh;
+      txt(svg, L - 12, yy + rh / 2 + 5, n, { 'text-anchor': 'end', class: 'lbl', style: v == null ? 'fill:var(--faint)' : '' });
+      if (v == null) { txt(svg, x(0) + 8, yy + rh / 2 + 5, 'not scored by band yet', { style: 'fill:var(--faint);font-size:14px' }); return; }
+      const p = el('path', { d: hbar(x(0), yy + 9, x(0) + .1, rh - 18), style: `fill:var(${c})` }, svg);
+      txt(svg, x(v) + 8, yy + rh / 2 + 5, v.toFixed(1), { class: 'val' });
+      const grow = () => { let t0 = null; const st = ts => { t0 ??= ts; const q = reduced ? 1 : Math.min(1, (ts - t0) / 500); p.setAttribute('d', hbar(x(0), yy + 9, x(0) + (x(v) - x(0)) * (1 - Math.pow(1 - q, 3)), rh - 18)); if (q < 1) requestAnimationFrame(st); }; requestAnimationFrame(st); };
+      grow();
+      const hit = el('rect', { x: 0, y: yy, width: W, height: rh, fill: 'transparent' }, svg);
+      hit.addEventListener('mousemove', e => showTip(e, n, [['MAE', v.toFixed(2) + ' s', c], ['vs MTA', (v - vals[0]).toFixed(1) + ' s']]));
+      hit.addEventListener('mouseleave', hideTip);
+    });
+  }
+  window.drawResults = draw;
+  draw('all');
+})();
+
+/* ablation */
+(function abl() {
+  const host = $('#ch-abl');
+  const rows = [['M2a, other trains hidden', 59.05, '--g2'], ['M2a, sees the whole line', 56.81, '--primary']];
+  const W = 860, rh = 92, T = 10, L = 280, R = 90, H = T + rows.length * rh + 40, max = 60;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Validation error with and without other trains' }, host);
+  const x = v => L + (W - L - R) * v / max;
+  for (let t = 0; t <= max; t += 20) { el('line', { x1: x(t), x2: x(t), y1: T, y2: T + rows.length * rh, class: t ? 'gridl' : 'axis' }, svg); txt(svg, x(t), T + rows.length * rh + 24, t, { 'text-anchor': 'middle' }); }
+  rows.forEach(([n, v, c], i) => {
+    const yy = T + i * rh;
+    txt(svg, L - 14, yy + rh / 2 + 6, n, { 'text-anchor': 'end', class: 'lbl', style: 'font-size:19px' });
+    el('path', { d: hbar(x(0), yy + 24, x(v), rh - 48), style: `fill:var(${c})` }, svg);
+    txt(svg, x(v) + 10, yy + rh / 2 + 6, v.toFixed(2) + ' s', { class: 'val', style: 'font-size:19px' });
+  });
+  txt(svg, L, H - 2, 'validation MAE, seconds · one training each', {});
+})();
+
+
+/* ---------- live sign: MTA GTFS-realtime feed (B D F M), stop D20N = W 4 St–Wash Sq uptown ---------- */
+const FEED = 'https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs-bdfm';
+const STOP = 'D20N';
+const DEST = { F01N: 'JAMAICA-179 ST', D01N: 'NORWOOD-205 ST', G08N: 'FOREST HILLS-71 AV', D03N: 'BEDFORD PK BLVD', D13N: '145 ST', D04N: 'KINGSBRIDGE RD' };
+const DEST_BY_ROUTE = { B: 'BEDFORD PK BLVD', D: 'NORWOOD-205 ST', F: 'JAMAICA-179 ST', M: 'FOREST HILLS-71 AV' };
+// minimal protobuf reader: walks fields, calls cb(field, wire, value | start, end)
+function rv(b, p) { let x = 0, m = 1, c; do { c = b[p++]; x += (c & 127) * m; m *= 128; } while (c & 128); return [x, p]; }
+function walk(b, p, e, cb) {
+  while (p < e) {
+    let k, v; [k, p] = rv(b, p);
+    const f = Math.floor(k / 8), w = k % 8;
+    if (w === 0) { [v, p] = rv(b, p); cb(f, 0, v); }
+    else if (w === 2) { [v, p] = rv(b, p); cb(f, 2, p, p + v); p += v; }
+    else if (w === 1) p += 8; else if (w === 5) p += 4; else return;
+  }
+}
+const td = new TextDecoder();
+function parseFeed(b) {
+  let ts = 0; const out = [];
+  walk(b, 0, b.length, (f, w, a, c) => {
+    if (f === 1 && w === 2) walk(b, a, c, (g, w2, v) => { if (g === 3 && w2 === 0) ts = v; });
+    if (f === 2 && w === 2) walk(b, a, c, (g, w2, a2, c2) => {
+      if (g !== 3 || w2 !== 2) return;                       // trip_update
+      let route = '', stops = [];
+      walk(b, a2, c2, (h, w3, a3, c3) => {
+        if (h === 1 && w3 === 2) walk(b, a3, c3, (i, w4, a4, c4) => { if (i === 5 && w4 === 2) route = td.decode(b.subarray(a4, c4)); });
+        if (h === 2 && w3 === 2) {                           // stop_time_update
+          const s = { id: '', arr: 0, dep: 0 };
+          walk(b, a3, c3, (i, w4, a4, c4) => {
+            if (i === 4 && w4 === 2) s.id = td.decode(b.subarray(a4, c4));
+            if ((i === 2 || i === 3) && w4 === 2) walk(b, a4, c4, (j, w5, v) => { if (j === 2 && w5 === 0) s[i === 2 ? 'arr' : 'dep'] = v; });
+          });
+          stops.push(s);
+        }
+      });
+      const s = stops.find(x => x.id === STOP);
+      if (s && (s.arr || s.dep)) {
+        const r = route.replace(/X$/, '');
+        out.push({ route: r, t: s.arr || s.dep, dest: DEST[stops[stops.length - 1].id] || DEST_BY_ROUTE[r] || '' });
+      }
+    });
+  });
+  return { ts, trains: out };
+}
+let live = null, liveOk = false, lastOk = 0;
+// fallback when the feed can't be reached: invented times, labelled "example"
+const sim = [['D', 200], ['F', 330], ['M', 470], ['B', 760]].map(([route, s]) => ({ route, s, dest: DEST_BY_ROUTE[route] }));
+async function poll() {
+  try {
+    const r = await fetch(FEED, { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    live = parseFeed(new Uint8Array(await r.arrayBuffer()));
+    liveOk = true; lastOk = Date.now();
+  } catch (err) { liveOk = lastOk && Date.now() - lastOk < 120000; }
+  renderLive();
+}
+const nyTime = sec => new Date(sec * 1000).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+const fmtMin = s => { const m = Math.floor(s / 60); return m <= 0 ? 'NOW' : m + ' MIN'; };
+const bul = r => `<span class="bullet b-orange">${r}</span>`;
+function renderLive() {
+  const now = Date.now() / 1000;
+  let list;
+  if (live && lastOk) list = live.trains.map(x => ({ ...x, s: x.t - now })).filter(x => x.s > -20).sort((a, b) => a.s - b.s);
+  else list = [...sim].sort((a, b) => a.s - b.s);
+  const big = $('#live-big'), strip = $('#live-strip');
+  big.querySelector('.rows').innerHTML = list.slice(0, 4).map(x => `<div class="row">${bul(x.route)}<span class="dest">${x.dest}</span><span class="min">${fmtMin(x.s)}</span></div>`).join('')
+    || `<div class="row"><span></span><span class="dest">NO TRAINS LISTED</span><span></span></div>`;
+  strip.querySelector('.trs').innerHTML = list.slice(0, 3).map(x => `<span class="tr">${bul(x.route)}${fmtMin(x.s)}</span>`).join('') || '<span class="tr">—</span>';
+  const isLive = !!(live && liveOk);
+  big.classList.toggle('is-live', isLive); strip.classList.toggle('is-live', isLive);
+  big.querySelector('.sstat .txt').textContent = isLive ? `Live · MTA feed · updated ${nyTime(live.ts)}`
+    : live ? `Feed lost · last update ${nyTime(live.ts)}` : 'Example times · live feed unavailable here';
+  strip.querySelector('.lbl .txt').textContent = isLive ? 'Live · W 4 St uptown' : live ? 'W 4 St uptown · feed lost' : 'Example · W 4 St uptown';
+  $('#live-note').textContent = isLive || live ? 'B D F M trains at W 4 St–Wash Sq: the MTA\'s own countdowns, read from its public feed every 30 s.'
+    : 'The page could not reach the MTA feed, so these times are invented examples.';
+}
+poll(); setInterval(poll, 30000);
+
+const mss = s => { s = Math.round(Math.abs(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+/* ---------- hook: real B train, Tue Nov 10 (val rows): MTA said 124 s at 8:25:13 pm, arrived 319 s later ---------- */
+const HK = { start: 20 * 3600 + 25 * 60 + 13, pred: 124, arr: 319, speed: 20 };
+let hkT = 0;
+const clock12 = s => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return `${(h + 11) % 12 + 1}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'}`; };
+function hkRender() {
+  const T = Math.min(hkT, HK.arr), rem = HK.pred - T, done = hkT >= HK.arr;
+  const mm = Math.round(rem / 60);
+  const minEl = $('#hk-min'), dest = $('#hk-sign .dest');
+  minEl.textContent = done ? '' : mm <= 0 ? 'NOW' : mm + ' MIN';
+  minEl.style.opacity = !done && rem <= 0 && Math.floor(hkT / 10) % 2 ? .35 : 1;
+  dest.textContent = done ? 'ARRIVED' : 'UPTOWN';
+  dest.style.color = done ? '#3ecf6e' : '';
+  $('#hk-now').textContent = clock12(HK.start + Math.floor(T));
+  $('#hk-wait').textContent = mss(T);
+  $('#hk-took').style.opacity = done ? 1 : .15;
+  $('#hk-cap').style.opacity = done ? 1 : .15;
+  $('#hk-play').textContent = done ? 'Replay' : 'Playing…';
+}
+anims.hook = dt => { if (reduced) hkT = HK.arr; else if (hkT < HK.arr + 1) hkT += dt * HK.speed; hkRender(); };
+$('#hk-play').onclick = () => { hkT = reduced ? HK.arr : 0; hkRender(); };
+hkRender();
+
+/* ---------- agenda: the talk as a subway line ---------- */
+(() => {
+  const svg = $('#ag-svg');
+  const stops = [
+    ['The problem', ['How far off are the', 'countdown clocks?'], 'problem'],
+    ['Data', ['Our feed recordings +', '6 months of history'], 'data'],
+    ['Models', ['Baselines, LSTM, line-wide', 'BiLSTM & transformer'], 'task'],
+    ['Results', ['Error by how far', 'ahead the train is'], 'results'],
+    ['Limits', ['What could be better,', 'then questions'], 'limits'],
+  ];
+  const x0 = 110, gap = 301, y = 120;
+  el('line', { x1: 20, y1: y, x2: 1404, y2: y, style: 'stroke:var(--primary);stroke-width:12;stroke-linecap:round' }, svg);
+  const train = el('g', {}, svg);
+  el('rect', { x: -38, y: y - 44, width: 76, height: 26, rx: 7, style: 'fill:var(--secondary)' }, train);
+  for (let k = -1; k <= 1; k++) el('rect', { x: k * 20 - 7, y: y - 39, width: 14, height: 9, rx: 2, style: 'fill:var(--surface);opacity:.6' }, train);
+  stops.forEach(([t, d, target], i) => {
+    const x = x0 + i * gap;
+    const g = el('g', { role: 'listitem', tabindex: 0, style: 'cursor:pointer', 'aria-label': `${i + 1}. ${t}` }, svg);
+    el('circle', { cx: x, cy: y, r: 30, style: 'fill:var(--surface);stroke:var(--primary);stroke-width:9' }, g);
+    el('text', { x, y: y + 11, 'text-anchor': 'middle', style: 'font:700 30px var(--f-head);fill:var(--primary)' }, g).textContent = i + 1;
+    el('text', { x, y: y + 100, 'text-anchor': 'middle', style: 'font:700 40px var(--f-head);fill:var(--ink)' }, g).textContent = t;
+    d.forEach((line, j) => { el('text', { x, y: y + 140 + j * 30, 'text-anchor': 'middle', style: 'font:400 22px var(--f-body);fill:var(--muted)' }, g).textContent = line; });
+    el('rect', { x: x - 150, y: y - 60, width: 300, height: 260, class: 'hit', style: 'fill:transparent' }, g);
+    const jump = () => go(slides.findIndex(s => s.dataset.name === target));
+    g.addEventListener('click', jump);
+    g.addEventListener('keydown', e => { if (e.key === 'Enter') jump(); });
+  });
+  // train rides stop to stop: 1 s dwell, 1.6 s travel
+  let at = 0;
+  const seg = 2.6, total = seg * (stops.length - 1);
+  const place = s => {
+    const k = Math.min(stops.length - 1, Math.floor(s / seg)), f = Math.min(1, Math.max(0, (s - k * seg - 1) / 1.6));
+    const ease = k >= stops.length - 1 ? 0 : f * f * (3 - 2 * f);
+    train.setAttribute('transform', `translate(${x0 + (k + ease) * gap},0)`);
+  };
+  anims.agenda = dt => { at = reduced ? 0 : (at + dt) % (total + 2); place(at); };
+  place(0);
+})();
+setInterval(() => { sim.forEach(x => { x.s = x.s <= 0 ? x.s + 900 : x.s - 1; }); renderLive(); }, 1000);
+
+/* ---------- deck ---------- */
+const slides = $$('.slide');
+const prog = $('#prog');
+slides.forEach((s, i) => {
+  const b = document.createElement('button'); b.type = 'button';
+  b.setAttribute('aria-label', `Slide ${i + 1}: ${(s.querySelector('h1,h2')?.textContent || '').trim()}`);
+  b.onclick = () => go(i); prog.appendChild(b);
+});
+let cur = -1;
+function layout() {
+  const vp = $('#viewport');
+  const flow = innerWidth < 760 || innerHeight > innerWidth * 1.15;
+  document.body.classList.toggle('flow', flow);
+  if (!flow) {
+    const cs = getComputedStyle(vp);
+    const w = vp.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h = vp.clientHeight;
+    $('#stage').style.setProperty('--k', Math.min(w / 1600, h / 900));
+  }
+  kick();
+}
+function go(i, fromHash) {
+  i = Math.max(0, Math.min(slides.length - 1, i));
+  if (i === cur) return;
+  slides.forEach((s, j) => { s.classList.toggle('on', j === i); s.setAttribute('aria-hidden', j !== i); s.inert = j !== i; });
+  cur = i; current = slides[i].dataset.name;
+  document.body.classList.toggle('on-title', current === 'title' || current === 'hook');
+  [...prog.children].forEach((b, j) => { b.classList.toggle('cur', j === i); b.classList.toggle('done', j < i); });
+  $('#count').textContent = `${i + 1} / ${slides.length}`;
+  $('#sect').textContent = slides[i].dataset.sect;
+  $('#prev').disabled = i === 0; $('#next').disabled = i === slides.length - 1;
+  hideTip();
+  if (current === 'results') window.drawResults('all');
+  $('#viewport').scrollTop = 0;
+  if (!fromHash && location.hash.slice(1) !== current) location.hash = current;
+  kick();
+}
+const byHash = () => { const k = slides.findIndex(s => s.dataset.name === location.hash.slice(1)); return k < 0 ? 0 : k; };
+addEventListener('hashchange', () => go(byHash(), true));
+addEventListener('resize', layout);
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !e.target.closest('button'))) { e.preventDefault(); go(cur + 1); }
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+  else if (e.key === 'Home') go(0);
+  else if (e.key === 'End') go(slides.length - 1);
+  else if (e.key === 'f' || e.key === 'F') toggleFull();
+});
+let tx = null, ty = null;
+$('#viewport').addEventListener('touchstart', e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+$('#viewport').addEventListener('touchend', e => {
+  if (tx == null) return;
+  const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && !e.target.closest('canvas')) go(cur + (dx < 0 ? 1 : -1));
+  tx = null;
+});
+function toggleFull() {
+  try { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => {}); } catch (_) {}
+}
+if (!document.documentElement.requestFullscreen) $('#full').hidden = true;
+$('#full').onclick = toggleFull;
+function applyTheme(t) { if (t) root.setAttribute('data-theme', t); else root.removeAttribute('data-theme'); readTokens(); kick(); }
+try { const t = localStorage.getItem('deck-theme'); if (t) applyTheme(t); } catch (_) {}
+$('#theme').onclick = () => {
+  const dark = root.getAttribute('data-theme') ? root.getAttribute('data-theme') === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  const t = dark ? 'light' : 'dark'; applyTheme(t);
+  try { localStorage.setItem('deck-theme', t); } catch (_) {}
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { readTokens(); kick(); });
+new MutationObserver(() => { readTokens(); kick(); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+
+layout();
+go(byHash(), true);
+if (document.fonts) document.fonts.ready.then(() => { layout(); });
+if (!reduced) requestAnimationFrame(loop);
+})();
+</script>
+
+</body>
+</html>
